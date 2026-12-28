@@ -27,6 +27,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * An investment of the somiti's funds (FDR, savings certificate, securities, land, a shop, a business, …). Its book value is
  * the sum of its ledger entries and ties to its 13xx account.
  *
+ * @property bool $self_decided
+ * @property bool $self_reversed
  * @property int $id
  * @property string $investment_no
  * @property InvestmentType $type
@@ -178,6 +180,8 @@ final class Investment extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
+            'self_reversed' => 'boolean',
             'type' => InvestmentType::class,
             'status' => InvestmentStatus::class,
             'funded_from' => PaymentMethod::class,

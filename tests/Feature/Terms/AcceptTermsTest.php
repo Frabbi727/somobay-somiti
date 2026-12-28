@@ -15,6 +15,7 @@ use App\Domain\Members\Terms\Enums\ConsentChannel;
 use App\Domain\Members\Terms\Models\MembershipTerms;
 use App\Domain\Members\Terms\Models\TermsAcceptance;
 use App\Domain\Members\Terms\Services\TermsGate;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Time\YearMonth;
@@ -68,6 +69,7 @@ it('counts an approved member as having accepted through the application', funct
 });
 
 it('records an office acceptance when the secretary creates a member', function (): void {
+    allow(Role::Secretary, Permission::MembersCreate);
     $secretary = userWithRole(Role::Secretary);
     $member = app(CreateMember::class)(
         $secretary,

@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Investments\Enums\InvestmentTopUpStatus;
 use App\Domain\Investments\Models\InvestmentTopUp;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Models\User;
@@ -34,8 +35,7 @@ final class InvestmentTopUpPolicy
     public function approve(User $user, InvestmentTopUp $topUp): bool
     {
         return $topUp->status === InvestmentTopUpStatus::Pending
-            && $topUp->recorded_by !== $user->id
-            && $user->may(Permission::InvestmentsApprove);
+            && ApprovalAuthority::allows($user, Permission::InvestmentsApprove, $topUp->recorded_by);
     }
 
     public function reject(User $user, InvestmentTopUp $topUp): bool
@@ -51,8 +51,7 @@ final class InvestmentTopUpPolicy
     public function reverse(User $user, InvestmentTopUp $topUp): bool
     {
         return $topUp->status === InvestmentTopUpStatus::Approved
-            && $topUp->approved_by !== $user->id
-            && $user->may(Permission::InvestmentsReverse);
+            && ApprovalAuthority::allows($user, Permission::InvestmentsReverse, $topUp->approved_by);
     }
 
     public function update(User $user, InvestmentTopUp $topUp): bool

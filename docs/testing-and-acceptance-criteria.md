@@ -40,12 +40,12 @@ Manual testing with one login per role: `docs/LOCAL_TESTING.md`.
 ## What the automated tests cover
 
 ### Roles and permissions
-- The super admin can never be given an approve/reverse/post permission (one test per such permission).
-- Nobody changes their own roles; the last super admin stays.
+- The Admin can never lose a permission (one test per permission); approvals start with the Admin alone.
+- Nobody changes their own roles; the last Admin stays.
 - The last registration approver keeps "add members".
 - Payment/expense/transfer reversal by the approver is refused (policy, action, database CHECK).
 - A manual voucher cannot be posted by its author or last editor (policy, action, database trigger).
-- The accountant who prepared a year-end cannot sign it (action, database CHECK).
+- Whoever prepared a year-end cannot approve it unless they are the Admin; an unmarked self-approval is refused by the database.
 - Existing: each role opens exactly its pages (`RoleAccessTest`); every action has the right confirmation tier (`ActionInventoryTest`).
 
 ### Approvals and money
@@ -83,13 +83,13 @@ Manual testing with one login per role: `docs/LOCAL_TESTING.md`.
 
 Use the demo logins from `LOCAL_TESTING.md` (password `password`).
 
-1. **Cashier** records a cash payment → the accountant's bell shows "A payment is waiting for your approval"; the cashier's home page shows it under **What you entered** with the accountant's and president's names.
-2. **Accountant** approves it → the cashier's bell says approved; the member's portal bell says received; History shows both steps.
+1. **Cashier** records a cash payment → the Admin's bell shows "A payment is waiting for your approval"; the cashier's home page shows it under **What you entered** with the Admin's name.
+2. **Admin** approves it on **Approvals** → the cashier's bell says approved; the member's portal bell says received; History shows both steps.
 3. Record another and **reject** it with a reason → the member sees the reason on the portal home page and receipts; an SMS row with the reason is in the SMS log.
-4. **The same accountant** tries to reverse the first payment → the Reverse button is missing; as `accountant2` it works and the cashier and the first accountant are told.
-5. **Accountant** prepares a voucher draft → `accountant2` gets the bell and can post it; the author cannot.
-6. **Super admin** edits their own account → the roles are locked; editing another user's roles sends the president a bell message.
-7. **President** opens Role permissions → the super admin column shows "—" for approve/reverse/post permissions.
+4. **Admin** reverses the first payment they approved → it works, and History says the same Admin approved and reversed it.
+5. **Accountant** prepares a voucher draft → the Admin gets the bell and posts it; the accountant cannot.
+6. **Admin** edits their own account → the roles are locked; editing another user's roles sends the president a bell message.
+7. **Admin** opens Role permissions → the Admin column is ticked and cannot be changed.
 8. **Auditor** home page has no "What you entered", has Needs attention, and only the Defaulters and Audit log buttons.
 9. Switch language to English and back; check a phone-width window: buttons fold into "More", lists stay readable.
 10. Open `/no-such-page` → the friendly bilingual page.

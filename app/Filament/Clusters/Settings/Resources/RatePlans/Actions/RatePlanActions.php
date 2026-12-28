@@ -129,9 +129,7 @@ final class RatePlanActions
             ->action(function (RatePlan $record, array $data): void {
                 $plan = DomainActionRunner::run(fn (User $actor): RatePlan => app(ApproveRatePlan::class)($actor, $record, self::text($data, 'comment')));
 
-                self::notify($plan->status === RatePlanStatus::Approved
-                    ? __('rates.notifications.approved', ['code' => $plan->code, 'month' => Display::yearMonth($plan->effective_from)])
-                    : __('rates.notifications.approval_recorded', ['code' => $plan->code]));
+                self::notify(__('rates.notifications.approved', ['code' => $plan->code, 'month' => Display::yearMonth($plan->effective_from)]));
             });
 
         return self::tier3(

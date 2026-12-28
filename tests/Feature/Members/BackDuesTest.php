@@ -17,6 +17,7 @@ use App\Domain\Members\Terms\Data\TermsConsent;
 use App\Domain\Members\Terms\Enums\ConsentChannel;
 use App\Domain\Members\Terms\Models\MembershipTerms;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Members\Pages\ViewMember;
 use App\Models\User;
@@ -61,10 +62,10 @@ afterEach(function (): void {
     CarbonImmutable::setTestNow();
 });
 
-function lateJoiner(string $duesStart = '2026-07', int $shares = 1): Member
+function lateJoiner(string $duesStart = '2026-07', int $shares = 1, ?User $by = null): Member
 {
     return app(CreateMember::class)(
-        userWithRole(Role::Secretary),
+        $by ?? admin(),
         memberData(['mobile' => '01799999999']),
         $shares,
         YearMonth::parse('2026-12'),
@@ -165,16 +166,16 @@ it('posts back deposits to savings and the premium to entry premium income, and 
 });
 
 it('cancels unpaid back-dues by a second person, with a reason, and keeps the dues start month', function (): void {
-    $member = lateJoiner();
-    $creator = User::query()->findOrFail($member->created_by);
-    $creator->assignRole(Role::Accountant->value);
+    allow(Role::Secretary, Permission::MembersCreate, Permission::DuesWaive);
+    $creator = userWithRole(Role::Secretary);
+    $member = lateJoiner(by: $creator);
 
     expect(fn () => app(CancelBackDues::class)($creator->refresh(), $member, 'Wrong start month'))
         ->toThrow(DomainRuleViolation::class, __('dues.errors.cancel_own_back_dues'))
         ->and(fn () => app(CancelBackDues::class)(userWithRole(Role::Cashier), $member, 'Wrong start month'))
         ->toThrow(AuthorizationException::class);
 
-    $count = app(CancelBackDues::class)(userWithRole(Role::Accountant), $member, 'Wrong start month');
+    $count = app(CancelBackDues::class)(admin(), $member, 'Wrong start month');
 
     expect($count)->toBe(11)
         ->and(Due::query()->where('member_id', $member->id)->where('origin', DueOrigin::BackDues)->where('status', 'open')->count())->toBe(0)
@@ -186,7 +187,7 @@ it('cancels unpaid back-dues by a second person, with a reason, and keeps the du
 it('shows the cancel back-dues button only while nothing is paid', function (): void {
     Filament\Facades\Filament::setCurrentPanel('admin');
     $member = lateJoiner();
-    $this->actingAs(userWithRole(Role::Accountant));
+    $this->actingAs(admin());
     $page = fn () => Livewire\Livewire::test(ViewMember::class, ['record' => $member->getRouteKey()]);
 
     $page()->assertActionVisible('cancelBackDues');
@@ -200,7 +201,7 @@ it('refuses to cancel back-dues once anything is paid', function (string $paid):
     $member = lateJoiner();
     receivePayment($member, $paid);
 
-    expect(fn () => app(CancelBackDues::class)(userWithRole(Role::Accountant), $member, 'Wrong start month'))
+    expect(fn () => app(CancelBackDues::class)(admin(), $member, 'Wrong start month'))
         ->toThrow(DomainRuleViolation::class, __('dues.errors.back_dues_paid'));
 
     expect(Due::query()->where('member_id', $member->id)->where('status', 'cancelled')->count())->toBe(0);

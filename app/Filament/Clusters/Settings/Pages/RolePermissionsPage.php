@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Clusters\Settings\Pages;
 
 use App\Domain\Settings\Actions\UpdateRolePermissions;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\RolePermissions;
 use App\Enums\Permission;
 use App\Enums\Role;
@@ -21,7 +22,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\HtmlString;
 
 /**
- * The president ticks which role holds which permission. The super admin and the auditor can look.
+ * The Admin ticks which role holds which permission. The president and the auditor can look.
  */
 final class RolePermissionsPage extends Page
 {
@@ -88,7 +89,7 @@ final class RolePermissionsPage extends Page
             $groups[$permission->group()][] = $permission;
         }
 
-        return ['groups' => $groups, 'roles' => Permission::editableRoles(), 'canEdit' => self::canEdit()];
+        return ['groups' => $groups, 'roles' => Permission::editableRoles(), 'canEdit' => self::canEdit(), 'admin' => ApprovalAuthority::ADMIN];
     }
 
     protected function getHeaderActions(): array

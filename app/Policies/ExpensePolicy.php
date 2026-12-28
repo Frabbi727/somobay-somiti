@@ -6,14 +6,14 @@ namespace App\Policies;
 
 use App\Domain\Accounting\Enums\ExpenseStatus;
 use App\Domain\Accounting\Models\Expense;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
-use App\Enums\Role;
 use App\Models\User;
 
 /**
- * Maker-checker for spending: the cashier or accountant records; a different accountant or the
- * president approves, and above the threshold only the president.
+ * Maker-checker for spending: the cashier or accountant records; the Admin (or someone
+ * else the Admin allowed) approves, and above the threshold only the Admin.
  */
 final class ExpensePolicy
 {
@@ -34,18 +34,14 @@ final class ExpensePolicy
 
     public function approve(User $user, Expense $expense): bool
     {
-        if ($expense->status !== ExpenseStatus::Pending || $expense->recorded_by === $user->id) {
-            return false;
-        }
-
-        // Locked rule: at or above the large-expense threshold only the president approves.
-        return $expense->needsPresident()
-            ? $user->hasAnyOf(Role::President)
-            : $user->may(Permission::ExpensesApprove);
+        // Locked rule: at or above the large-expense threshold only the Admin approves.
+        return $expense->status === ExpenseStatus::Pending
+            && (! $expense->needsAdmin() || ApprovalAuthority::isAdmin($user))
+            && ApprovalAuthority::allows($user, Permission::ExpensesApprove, $expense->recorded_by);
     }
 
     /**
-     * The same people who may approve it: a large expense waits for the president either way.
+     * The same people who may approve it: a large expense waits for the Admin either way.
      */
     public function reject(User $user, Expense $expense): bool
     {
@@ -60,8 +56,7 @@ final class ExpensePolicy
     public function reverse(User $user, Expense $expense): bool
     {
         return $expense->status === ExpenseStatus::Approved
-            && $expense->approved_by !== $user->id
-            && $user->may(Permission::ExpensesReverse);
+            && ApprovalAuthority::allows($user, Permission::ExpensesReverse, $expense->approved_by);
     }
 
     public function update(User $user, Expense $expense): bool

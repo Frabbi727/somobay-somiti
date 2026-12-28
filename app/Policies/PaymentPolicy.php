@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Contributions\Enums\PaymentStatus;
 use App\Domain\Contributions\Models\Payment;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Enums\Role;
@@ -39,8 +40,7 @@ final class PaymentPolicy
     public function approve(User $user, Payment $payment): bool
     {
         return $payment->status === PaymentStatus::Pending
-            && $payment->recorded_by !== $user->id
-            && $user->may(Permission::PaymentsApprove);
+            && ApprovalAuthority::allows($user, Permission::PaymentsApprove, $payment->recorded_by);
     }
 
     public function reject(User $user, Payment $payment): bool
@@ -56,8 +56,7 @@ final class PaymentPolicy
     public function reverse(User $user, Payment $payment): bool
     {
         return $payment->status === PaymentStatus::Approved
-            && $payment->approved_by !== $user->id
-            && $user->may(Permission::PaymentsReverse);
+            && ApprovalAuthority::allows($user, Permission::PaymentsReverse, $payment->approved_by);
     }
 
     public function update(User $user, Payment $payment): bool

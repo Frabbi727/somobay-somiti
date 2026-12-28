@@ -19,9 +19,6 @@ use App\Domain\Reporting\MemberReports;
 use App\Domain\Reporting\MySubmissions;
 use App\Domain\Reporting\RecordTimeline;
 use App\Domain\Reporting\SomitiSnapshot;
-use App\Domain\Settings\Actions\UpdateRolePermissions;
-use App\Domain\Settings\Services\RolePermissions;
-use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Member\Pages\Dashboard as MemberDashboard;
 use App\Filament\Pages\Dashboard;
@@ -49,6 +46,7 @@ beforeEach(function (): void {
     $this->member = onboard(1, '2026-07');
     $this->cashier = userWithRole(Role::Cashier);
     $this->president = userWithRole(Role::President);
+    $this->admin = admin();
 });
 
 afterEach(function (): void {
@@ -66,15 +64,16 @@ it('queues an item for exactly the people the policy lets act on it', function (
     $payment = pendingCash($this->cashier, $this->member);
     $queue = app(ApprovalQueue::class);
 
-    expect($queue->forUser($this->accountant)->pluck('record.id')->all())->toContain($payment->id)
+    expect($queue->forUser($this->admin)->pluck('record.id')->all())->toContain($payment->id)
         ->and($queue->forUser($this->cashier)->all())->toBe([])
+        ->and($queue->forUser($this->accountant)->all())->toBe([])
         ->and($queue->forUser(userWithRole(Role::Auditor))->all())->toBe([]);
 
-    $item = $queue->forUser($this->accountant)->first();
+    $item = $queue->forUser($this->admin)->first();
 
     expect($queue->whoCanAct($item)->pluck('id')->all())
-        ->toContain($this->accountant->id, $this->president->id)
-        ->not->toContain($this->cashier->id);
+        ->toContain($this->admin->id)
+        ->not->toContain($this->cashier->id, $this->accountant->id, $this->president->id);
 });
 
 it('shows the cashier what they entered and who it is waiting for', function (): void {
@@ -84,17 +83,16 @@ it('shows the cashier what they entered and who it is waiting for', function ():
 
     expect($rows)->toHaveCount(1)
         ->and($rows[0]->reference)->toBe($this->member->displayName())
-        ->and($rows[0]->waitingFor)->toContain($this->accountant->name)
-        ->and($rows[0]->waitingFor)->toContain($this->president->name);
+        ->and($rows[0]->waitingFor)->toContain($this->admin->name);
 
     $this->actingAs($this->cashier)->get(Dashboard::getUrl())
         ->assertOk()
         ->assertSee(__('dashboard.my_submissions', [], 'bn'))
-        ->assertSee($this->accountant->name);
+        ->assertSee($this->admin->name);
 });
 
 it('drops the "waiting for" once a payment is approved', function (): void {
-    app(ApprovePayment::class)($this->accountant, pendingCash($this->cashier, $this->member));
+    app(ApprovePayment::class)(admin(), pendingCash($this->cashier, $this->member));
 
     expect(app(MySubmissions::class)->recent($this->cashier)[0]->waitingFor)->toBeNull();
 });
@@ -102,15 +100,9 @@ it('drops the "waiting for" once a payment is approved', function (): void {
 it('warns when nobody is able to approve a waiting item', function (): void {
     $payment = pendingCash($this->cashier, $this->member);
 
-    $grid = app(RolePermissions::class)->grid();
-    foreach (Permission::editableRoles() as $role) {
-        $grid[Permission::PaymentsApprove->value][$role->value] = $role === Role::Cashier;
-    }
-    app(UpdateRolePermissions::class)($this->president, $grid);
-
-    // Only cashiers may approve now, and the one cashier entered it.
-    $other = User::query()->whereKeyNot($this->cashier->id)->get()->filter(fn (User $user): bool => $user->hasAnyOf(Role::Cashier));
-    $other->each(fn (User $user) => $user->forceFill(['deactivated_at' => now()])->save());
+    // Only the Admin may approve, and every Admin account is switched off.
+    User::query()->get()->filter(fn (User $user): bool => $user->hasAnyOf(Role::SuperAdmin))
+        ->each(fn (User $user) => $user->forceFill(['deactivated_at' => now()])->save());
 
     $steps = app(RecordTimeline::class)->steps($payment->fresh());
 
@@ -127,7 +119,7 @@ it('adds the registration and voucher queues to "waiting for you"', function ():
         ],
     ]));
 
-    $this->actingAs($this->president)->get(Dashboard::getUrl())
+    $this->actingAs(admin())->get(Dashboard::getUrl())
         ->assertOk()
         ->assertSee(__('dashboard.vouchers_to_post', [], 'bn'))
         ->assertSee(__('dashboard.registrations_to_decide', [], 'bn'));
@@ -137,7 +129,7 @@ it('counts overdue members by the same rule as the Defaulters report', function 
     $paid = onboard(1, '2026-07');
     generateMonth('2026-07');
     travelTo('2026-07-05');
-    app(ApprovePayment::class)($this->accountant, pendingCash($this->cashier, $paid, '610'));
+    app(ApprovePayment::class)(admin(), pendingCash($this->cashier, $paid, '610'));
     travelTo('2026-08-20');
     $today = CarbonImmutable::now('Asia/Dhaka');
 
@@ -192,11 +184,11 @@ it('shows only steps that happened in a record’s history', function (): void {
     expect(array_map(fn ($step) => $step->state, $pending))->toBe([TimelineState::Done, TimelineState::Pending])
         ->and($pending[0]->actorName)->toBe($this->cashier->name);
 
-    app(RejectPayment::class)($this->accountant, $payment, 'Cash was counted short');
+    app(RejectPayment::class)(admin(), $payment, 'Cash was counted short');
     $rejected = $timeline->steps($payment->fresh());
 
     expect(array_map(fn ($step) => $step->state, $rejected))->toBe([TimelineState::Done, TimelineState::Rejected])
-        ->and($rejected[1]->actorName)->toBe($this->accountant->name)
+        ->and($rejected[1]->actorName)->toBe($this->admin->name)
         ->and($rejected[1]->reason)->toBe('Cash was counted short')
         ->and($rejected[1]->actedAt)->not->toBeNull();
 });
@@ -206,7 +198,7 @@ it('tells the member on the portal about payments being checked and turned down'
     $user = app(PortalAccounts::class)->forMember($this->member);
     pendingCash($this->cashier, $this->member->fresh());
     $rejected = pendingCash($this->cashier, $this->member->fresh(), '300');
-    app(RejectPayment::class)($this->accountant, $rejected, 'Wrong TrxID entered');
+    app(RejectPayment::class)(admin(), $rejected, 'Wrong TrxID entered');
 
     $this->actingAs($user)->get(MemberDashboard::getUrl())
         ->assertOk()

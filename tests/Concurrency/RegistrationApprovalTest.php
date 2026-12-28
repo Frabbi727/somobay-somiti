@@ -22,13 +22,13 @@ afterEach(function (): void {
     $this->artisan('migrate:fresh');
 });
 
-it('creates one member when two presidents approve at the same moment', function (): void {
+it('creates one member when two Admins approve at the same moment', function (): void {
     approvedPlan('2026-07', '500');
-    $application = app(DecideRegistration::class)(userWithRole(Role::Secretary), submittedRegistration(), RegistrationDecisionType::Approve);
-    $presidents = [userWithRole(Role::President)->id, userWithRole(Role::President)->id];
+    $application = submittedRegistration();
+    $admins = [userWithRole(Role::SuperAdmin)->id, userWithRole(Role::SuperAdmin)->id];
 
-    $results = inParallel(2, function (int $index) use ($application, $presidents): string {
-        app(DecideRegistration::class)(User::query()->findOrFail($presidents[$index]), MemberApplication::query()->findOrFail($application->id), RegistrationDecisionType::Approve, null, 1, YearMonth::parse('2026-07'));
+    $results = inParallel(2, function (int $index) use ($application, $admins): string {
+        app(DecideRegistration::class)(User::query()->findOrFail($admins[$index]), MemberApplication::query()->findOrFail($application->id), RegistrationDecisionType::Approve, null, 1, YearMonth::parse('2026-07'));
 
         return 'approved';
     });

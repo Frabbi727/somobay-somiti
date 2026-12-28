@@ -12,10 +12,9 @@ use App\Domain\Governance\Enums\MeetingStatus;
 use App\Domain\Governance\Models\Meeting;
 use App\Domain\Reporting\ApprovalQueue;
 use App\Domain\Reporting\Data\PendingItem;
-use App\Domain\Settings\Actions\ApproveRatePlan;
-use App\Domain\Settings\Models\SomitiProfile;
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Filament\Clusters\Settings\Pages\FinancialSettingsPage;
 use App\Filament\Clusters\Settings\Resources\RatePlans\RatePlanResource;
 use App\Filament\Resources\Expenses\ExpenseResource;
 use App\Filament\Resources\FundTransfers\FundTransferResource;
@@ -36,9 +35,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * "Waiting for you": the queues this user can act on, counted from ApprovalQueue with the same
- * policies that show the buttons — so the cashier sees their own payments awaiting approval, the
- * accountant what they can approve or post, the president what needs the president, an approver in
- * the registration chain the registrations at their step, and so on.
+ * policies that show the buttons — so the Admin sees everything waiting for a decision and the
+ * cashier their own payments awaiting approval.
  */
 final class MyWorkWidget extends StatsOverviewWidget
 {
@@ -78,6 +76,8 @@ final class MyWorkWidget extends StatsOverviewWidget
             $this->queue($user, $waiting, 'transfer.approve', 'transfers_to_approve', Heroicon::OutlinedArrowsRightLeft, FundTransferResource::getUrl()),
             $this->queue($user, $waiting, 'journal_draft.post', 'vouchers_to_post', Heroicon::OutlinedDocumentCheck, JournalDraftResource::getUrl()),
             $this->queue($user, $waiting, 'investment.approve', 'investments_to_approve', Heroicon::OutlinedArrowTrendingUp, InvestmentResource::getUrl()),
+            $this->queue($user, $waiting, 'investment_top_up.approve', 'top_ups_to_approve', Heroicon::OutlinedPlusCircle, InvestmentResource::getUrl()),
+            $this->queue($user, $waiting, 'financial_settings.approve', 'financial_settings_to_approve', Heroicon::OutlinedAdjustmentsHorizontal, FinancialSettingsPage::getUrl()),
             $this->queue($user, $waiting, 'rate_plan.approve', 'rate_plans_to_approve', Heroicon::OutlinedCurrencyBangladeshi, RatePlanResource::getUrl()),
             $this->queue($user, $waiting, 'year_end.approve', 'year_ends_to_approve', Heroicon::OutlinedFlag, YearEndResource::getUrl()),
             $this->queue($user, $waiting, 'exit.approve', 'exits_to_approve', Heroicon::OutlinedArrowRightStartOnRectangle, MemberExitResource::getUrl()),
@@ -165,12 +165,14 @@ final class MyWorkWidget extends StatsOverviewWidget
             'expense.approve' => $user->may(Permission::ExpensesApprove),
             'transfer.approve' => $user->may(Permission::TransfersApprove),
             'investment.approve' => $user->may(Permission::InvestmentsApprove),
-            'journal_draft.post' => $user->may(Permission::JournalsManage),
+            'investment_top_up.approve' => $user->may(Permission::InvestmentsApprove),
+            'financial_settings.approve' => $user->may(Permission::FinancialSettingsApprove),
+            'journal_draft.post' => $user->may(Permission::JournalsPost),
             'exit.approve' => $user->may(Permission::ExitsApprove),
             'exit.pay' => $user->may(Permission::ExitsPay),
-            'rate_plan.approve' => $user->hasAnyOf(...ApproveRatePlan::REQUIRED_ROLES),
-            'year_end.approve' => $user->hasAnyOf(Role::President, Role::Accountant),
-            'registration.decide' => $user->hasAnyOf(...SomitiProfile::current()->registrationApprovalChain()),
+            'rate_plan.approve' => $user->may(Permission::RatePlansApprove),
+            'year_end.approve' => $user->may(Permission::YearEndApprove),
+            'registration.decide' => $user->may(Permission::RegistrationsDecide),
             default => false,
         };
     }

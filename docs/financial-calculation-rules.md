@@ -27,7 +27,7 @@ How every amount in the app is calculated, as implemented. If anything here look
 
 ## Rate plans
 
-A rate plan sets, from a given month: **share unit** (monthly deposit per share), **service charge per share**, **registration fee per share**, **due day** (1–28), **grace days** (0–60), late-fee rule, advance policy, registration-fee policy on increase, and the order dues are paid. Plans are approved by the president and the secretary and never change afterwards; a correction is a new plan for a later month.
+A rate plan sets, from a given month: **share unit** (monthly deposit per share), **service charge per share**, **registration fee per share**, **due day** (1–28), **grace days** (0–60), late-fee rule, advance policy, registration-fee policy on increase, and the order dues are paid. Plans are approved by the Admin and never change afterwards; a correction is a new plan for a later month.
 
 ## Monthly dues (BR-2, `MonthlyDueBuilder`)
 
@@ -60,7 +60,7 @@ Receipt voucher (RV): Dr Cash/Bank/bKash/Nagad; Cr 2101 (deposits), 4111 (servic
 ## Advance
 
 - Applied automatically after dues generation and after late fees, oldest due first, only to dues due by the end of the current month: JV Dr 2111, Cr by due type.
-- Refund: PV Dr 2111, Cr cash/bank; cannot exceed the balance; at or above the threshold (default ৳5,000) the president must do it.
+- Refund: PV Dr 2111, Cr cash/bank; cannot exceed the balance; at or above the threshold (default ৳5,000) the Admin must do it.
 - "Paid through month X" is always calculated, never stored.
 
 ## Expenses and transfers
@@ -70,7 +70,7 @@ Receipt voucher (RV): Dr Cash/Bank/bKash/Nagad; Cr 2101 (deposits), 4111 (servic
 
 ## Investments
 
-Approval: PV Dr 13xx, Cr source. Added investment (top-up, approved by a second person): PV Dr 13xx, Cr source on its own date, and a `top_up` register entry; total invested = first amount + approved top-ups, book value = that less write-downs. Income: RV Dr bank (net) + Dr 5106 (tax), Cr 4201. Write-down: JV Dr 5201, Cr 13xx. Closing / sale: RV for the sale price less selling expenses; against the book value the difference is a gain on sale (Cr 4211) or a loss on sale (Dr 5202), kept apart from rent and other profit (4201) and from write-downs (5201). The returned principal is never income. The sale price, expenses and gain/loss are stored on the investment and shown in the register beside rent and profit. Statutory limit warnings are recorded, not enforced.
+Approval: PV Dr 13xx, Cr source. Added investment (top-up, approved by the Admin): PV Dr 13xx, Cr source on its own date, and a `top_up` register entry; total invested = first amount + approved top-ups, book value = that less write-downs. Income: RV Dr bank (net) + Dr 5106 (tax), Cr 4201. Write-down: JV Dr 5201, Cr 13xx. Closing / sale: RV for the sale price less selling expenses; against the book value the difference is a gain on sale (Cr 4211) or a loss on sale (Dr 5202), kept apart from rent and other profit (4201) and from write-downs (5201). The returned principal is never income. The sale price, expenses and gain/loss are stored on the investment and shown in the register beside rent and profit. Statutory limit warnings are recorded, not enforced.
 
 ### Expected returns (T-12, `ExpectedReturns`)
 

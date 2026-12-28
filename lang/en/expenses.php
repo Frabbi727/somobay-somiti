@@ -22,7 +22,7 @@ return [
         'reason' => 'Reason',
         'from' => 'From',
         'until' => 'Until',
-        'needs_president' => 'Needs the president',
+        'needs_president' => 'Needs the Admin',
     ],
     'status' => [
         'pending' => 'Awaiting approval',
@@ -54,7 +54,7 @@ return [
         'reversed' => 'Expense reversed.',
     ],
     'errors' => [
-        'reverse_own_approval' => 'You approved this expense, so someone else must reverse it. Ask another committee member who is allowed to reverse it.',
+        'reverse_own_approval' => 'You approved this expense, so the Admin or someone else who may reverse it must do it.',
         'expense_account' => 'Choose an active expense category.',
         'amount_positive' => 'The amount must be more than zero.',
         'description_required' => 'Write what the money was spent on.',

@@ -122,7 +122,7 @@ it('matches the fee once it is booked, refusing a wrong amount', function (): vo
     $import = importCsv(AUGUST_BKASH);
     $fee = $import->lines()->where('status', StatementLineStatus::Unmatched)->sole();
 
-    $expense = app(ApproveExpense::class)($this->accountant, app(RecordExpense::class)(userWithRole(Role::Cashier), ExpenseData::fromForm([
+    $expense = app(ApproveExpense::class)(admin(), app(RecordExpense::class)(userWithRole(Role::Cashier), ExpenseData::fromForm([
         'account_id' => account('5104')->id, 'paid_from' => 'bkash', 'amount' => Money::ofTaka('20'),
         'spent_on' => '2026-08-03', 'description' => 'bKash monthly fee', 'reference' => 'BKFEE0001',
     ])));
@@ -219,7 +219,7 @@ it('returns a matched line to the unmatched list when its voucher is reversed', 
 
     expect($line->status)->toBe(StatementLineStatus::Matched);
 
-    app(ReversePayment::class)(userWithRole(Role::President), $payment, 'Wrong member chosen');
+    app(ReversePayment::class)(admin(), $payment, 'Wrong member chosen');
 
     $line->refresh();
 

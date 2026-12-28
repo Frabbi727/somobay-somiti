@@ -12,6 +12,7 @@ use App\Domain\Investments\Enums\InvestmentTopUpStatus;
 use App\Domain\Investments\Models\Investment;
 use App\Domain\Investments\Models\InvestmentTopUp;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -46,7 +47,7 @@ final class ReverseInvestmentTopUp
                 throw DomainRuleViolation::because('investments.errors.top_up_not_approved', ['number' => $investment->investment_no]);
             }
 
-            if ($locked->approved_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->approved_by)) {
                 throw DomainRuleViolation::because('investments.errors.reverse_own_approval');
             }
 
@@ -72,6 +73,7 @@ final class ReverseInvestmentTopUp
             $locked->update([
                 'status' => InvestmentTopUpStatus::Reversed,
                 'reversed_by' => $actor->id,
+                'self_reversed' => ApprovalAuthority::isOwn($actor, $locked->approved_by),
                 'reversed_at' => CarbonImmutable::now(),
                 'reversal_reason' => trim($reason),
                 'reversal_journal_entry_id' => $reversal->id,

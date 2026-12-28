@@ -50,6 +50,7 @@ use App\Domain\Notifications\Listeners\SendWelcomeSms;
 use App\Domain\Settings\Contracts\GeneratedMonths;
 use App\Domain\Settings\Contracts\RatePlanUsage;
 use App\Domain\Settings\Events\RatePlanApproved;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\FinancialSettings;
 use App\Domain\YearEnd\Services\DividendSubledger;
 use App\Enums\Permission;
@@ -170,7 +171,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('refundAdvance', fn (User $user): bool => $user->may(Permission::AdvanceRefund));
         Gate::define('runIntegrityChecks', fn (User $user): bool => $user->may(Permission::IntegrityRun));
         // Locked rule: only the president decides who holds which permission.
-        Gate::define('manageRolePermissions', fn (User $user): bool => $user->hasAnyOf(Role::President));
+        Gate::define('manageRolePermissions', ApprovalAuthority::isAdmin(...));
         // Locked rule: backups (download, back up now, restore) are for the super admin only.
         Gate::define('manageBackups', fn (User $user): bool => $user->hasAnyOf(Role::SuperAdmin));
         Gate::define('viewAuditLog', fn (User $user): bool => $user->may(Permission::ViewAuditLog));

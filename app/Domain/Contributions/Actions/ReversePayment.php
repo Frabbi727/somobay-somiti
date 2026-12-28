@@ -20,6 +20,7 @@ use App\Domain\Members\Models\Member;
 use App\Domain\Notifications\Services\WorkflowNotifier;
 use App\Domain\Settings\Contracts\GeneratedMonths;
 use App\Domain\Settings\Exceptions\NoRatePlanForMonth;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\RateResolver;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
@@ -63,7 +64,7 @@ final class ReversePayment
         return $this->causer->withCauser($actor, fn (): Payment => DB::transaction(function () use ($actor, $payment, $reason): Payment {
             $locked = Payment::query()->whereKey($payment->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($locked->approved_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->approved_by)) {
                 throw DomainRuleViolation::because('payments.errors.reverse_own_approval');
             }
 
@@ -118,6 +119,7 @@ final class ReversePayment
             $locked->forceFill([
                 'status' => PaymentStatus::Reversed,
                 'reversed_by' => $actor->id,
+                'self_reversed' => ApprovalAuthority::isOwn($actor, $locked->approved_by),
                 'reversed_at' => CarbonImmutable::now(),
                 'reversal_reason' => $reason,
                 'reversal_journal_entry_id' => $reversal->id,

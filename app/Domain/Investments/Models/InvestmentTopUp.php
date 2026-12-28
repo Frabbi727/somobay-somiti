@@ -23,6 +23,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * More money put into an active investment. Pending until someone other than the recorder approves
  * it; approval pays it out by voucher and adds a "top_up" entry to the investment's register.
  *
+ * @property bool $self_decided
+ * @property bool $self_reversed
  * @property int $id
  * @property int $investment_id
  * @property Money $amount_poisha
@@ -105,6 +107,8 @@ final class InvestmentTopUp extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
+            'self_reversed' => 'boolean',
             'status' => InvestmentTopUpStatus::class,
             'funded_from' => PaymentMethod::class,
             'amount_poisha' => MoneyCast::class,

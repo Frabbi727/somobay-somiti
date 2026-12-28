@@ -60,8 +60,8 @@ it('records one top-up when the same submission arrives several times at once', 
     $accountant = $role(Role::Accountant);
     $date = now('Asia/Dhaka')->toDateString();
     app(OpenFiscalYear::class)($accountant, 2026);
-    app(PostJournal::class)($accountant, simpleEntry('1111', '3101', '5000', $date));
-    $investment = app(ApproveInvestment::class)($role(Role::President), app(RecordInvestment::class)($accountant, InvestmentData::fromForm([
+    app(PostJournal::class)(admin(), simpleEntry('1111', '3101', '5000', $date));
+    $investment = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)(admin(), InvestmentData::fromForm([
         'type' => 'fixed_deposit', 'name' => 'FDR', 'institution' => 'Sonali Bank', 'principal' => Money::ofTaka('500'),
         'funded_from' => 'bank', 'invested_on' => $date,
     ])));

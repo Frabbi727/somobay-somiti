@@ -6,9 +6,7 @@ use App\Domain\Audit\Models\AuditEntry;
 use App\Domain\Contributions\Actions\RecordPayment;
 use App\Domain\Contributions\Data\PaymentData;
 use App\Domain\Members\Models\Member;
-use App\Domain\Members\Registration\Actions\UpdateRegistrationApprovalChain;
 use App\Domain\Settings\Actions\UpdateRolePermissions;
-use App\Domain\Settings\Models\SomitiProfile;
 use App\Domain\Settings\Services\RolePermissions;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Enums\Permission;
@@ -21,12 +19,12 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Livewire\Livewire;
 
 /*
-| The president decides which role holds which permission; the locked rules hold whatever is ticked.
+| The Admin decides which role holds which permission; the locked rules hold whatever is ticked.
 */
 
 beforeEach(function (): void {
     Filament::setCurrentPanel('admin');
-    $this->president = userWithRole(Role::President);
+    $this->admin = admin();
 });
 
 /**
@@ -53,11 +51,11 @@ it('gives every role exactly its default permissions to start with', function ()
     }
 });
 
-it('lets the president give the cashier the right to add members, which then works at once', function (): void {
+it('lets the Admin give the cashier the right to add members, which then works at once', function (): void {
     $cashier = userWithRole(Role::Cashier);
     expect($cashier->can('create', Member::class))->toBeFalse();
 
-    $changes = app(UpdateRolePermissions::class)($this->president, gridWith(Permission::MembersCreate, Role::Cashier, true));
+    $changes = app(UpdateRolePermissions::class)($this->admin, gridWith(Permission::MembersCreate, Role::Cashier, true));
 
     expect($changes)->toHaveCount(1)
         ->and($cashier->fresh()?->can('create', Member::class))->toBeTrue();
@@ -69,26 +67,26 @@ it('hides a menu when its view permission is taken away', function (): void {
     $secretary = userWithRole(Role::Secretary);
     $this->actingAs($secretary)->get(MemberResource::getUrl())->assertOk();
 
-    app(UpdateRolePermissions::class)($this->president, gridWith(Permission::ViewMembers, Role::Secretary, false));
+    app(UpdateRolePermissions::class)(admin(), gridWith(Permission::ViewMembers, Role::Secretary, false));
 
     $this->actingAs($secretary->fresh())->get(MemberResource::getUrl())->assertForbidden();
 });
 
 it('keeps the locked rules whatever is ticked', function (): void {
-    expect(fn () => app(UpdateRolePermissions::class)($this->president, gridWith(Permission::PaymentsApprove, Role::Auditor, true)))
+    expect(fn () => app(UpdateRolePermissions::class)($this->admin, gridWith(Permission::PaymentsApprove, Role::Auditor, true)))
         ->toThrow(DomainRuleViolation::class);
 
     $grid = app(RolePermissions::class)->grid();
     foreach (Permission::editableRoles() as $role) {
         $grid[Permission::PaymentsApprove->value][$role->value] = false;
     }
-    expect(fn () => app(UpdateRolePermissions::class)($this->president, $grid))->toThrow(DomainRuleViolation::class);
+    expect(fn () => app(UpdateRolePermissions::class)($this->admin, $grid))->toThrow(DomainRuleViolation::class);
 
-    expect(fn () => app(UpdateRolePermissions::class)($this->president, app(RolePermissions::class)->grid()))
+    expect(fn () => app(UpdateRolePermissions::class)($this->admin, app(RolePermissions::class)->grid()))
         ->toThrow(DomainRuleViolation::class);
 
     // Maker-checker stays: a cashier given "approve" still cannot approve a payment they recorded.
-    app(UpdateRolePermissions::class)($this->president, gridWith(Permission::PaymentsApprove, Role::Cashier, true));
+    app(UpdateRolePermissions::class)($this->admin, gridWith(Permission::PaymentsApprove, Role::Cashier, true));
     travelTo('2026-07-05');
     approvedPlan('2026-07', '500');
     $member = onboard(1, '2026-07');
@@ -101,12 +99,12 @@ it('keeps the locked rules whatever is ticked', function (): void {
         ->and(userWithRole(Role::Cashier)->can('approve', $payment))->toBeTrue();
 });
 
-it('lets only the president change permissions', function (Role $role): void {
+it('lets only the Admin change permissions', function (Role $role): void {
     app(UpdateRolePermissions::class)(userWithRole($role), gridWith(Permission::MembersCreate, Role::Cashier, true));
-})->with([Role::SuperAdmin, Role::Accountant, Role::Secretary, Role::Auditor])->throws(AuthorizationException::class);
+})->with([Role::President, Role::Accountant, Role::Secretary, Role::Auditor])->throws(AuthorizationException::class);
 
 it('saves from the grid with a typed confirmation and logs the change', function (): void {
-    $this->actingAs($this->president);
+    $this->actingAs($this->admin);
 
     Livewire::test(RolePermissionsPage::class)
         ->set('grid.MembersCreate.cashier', true)
@@ -120,43 +118,25 @@ it('saves from the grid with a typed confirmation and logs the change', function
 
     expect($grid['members.create']['cashier'])->toBeTrue()
         ->and($grid['dues.waive']['secretary'])->toBeTrue()
-        ->and($entry->causer_id)->toBe($this->president->id)
+        ->and($entry->causer_id)->toBe($this->admin->id)
         ->and($entry->properties['changes'])->toHaveCount(2);
 });
 
-it('shows the grid read-only to the super admin and auditor and hides it from others', function (): void {
-    $this->actingAs(userWithRole(Role::SuperAdmin));
+it('shows the grid read-only to the president and auditor and hides it from others', function (): void {
+    $this->actingAs(userWithRole(Role::President));
     Livewire::test(RolePermissionsPage::class)->assertActionHidden('savePermissions')->assertSee(__('permissions.read_only'));
 
     $this->actingAs(userWithRole(Role::Cashier))->get(RolePermissionsPage::getUrl())->assertForbidden();
 });
 
-it('never gives the super admin a permission that approves, reverses or posts money', function (Permission $permission): void {
-    expect($permission->isLockedFor(Role::SuperAdmin))->toBeTrue();
+it('never takes a permission away from the Admin', function (Permission $permission): void {
+    expect(admin()->may($permission))->toBeTrue()
+        ->and(memberRuleKey(fn () => app(UpdateRolePermissions::class)($this->admin, gridWith($permission, Role::SuperAdmin, false))))
+        ->toBe('permissions.errors.admin_keeps_all');
+})->with(Permission::cases());
 
-    try {
-        app(UpdateRolePermissions::class)($this->president, gridWith($permission, Role::SuperAdmin, true));
-        $this->fail('The super admin was given '.$permission->value);
-    } catch (DomainRuleViolation $violation) {
-        expect($violation->translationKey)->toBe('permissions.errors.super_admin_no_checker');
+it('starts every approval with the Admin alone', function (): void {
+    foreach (array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->isApproval()) as $permission) {
+        expect($permission->defaultRoles())->toBe([Role::SuperAdmin], $permission->value);
     }
-})->with(fn (): array => array_values(array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->isChecker())));
-
-it('still lets the super admin hold the permissions that do not move money', function (): void {
-    expect(Permission::AccountsManage->isLockedFor(Role::SuperAdmin))->toBeFalse()
-        ->and(Permission::SmsTemplatesEdit->isLockedFor(Role::SuperAdmin))->toBeFalse();
-});
-
-it('keeps "add members" with the last registration approver', function (): void {
-    expect(fn () => app(UpdateRolePermissions::class)($this->president, gridWith(Permission::MembersCreate, Role::President, false)))
-        ->toThrow(DomainRuleViolation::class, __('permissions.errors.chain_needs_create', [
-            'role' => Role::President->getLabel(),
-            'permission' => Permission::MembersCreate->getLabel(),
-        ]));
-
-    // Once the secretary gives the final approval, the president's may be taken away.
-    SomitiProfile::query()->create(['id' => SomitiProfile::ID, 'name_bn' => 'সমিতি', 'name_en' => 'Somiti']);
-    app(UpdateRegistrationApprovalChain::class)(userWithRole(Role::SuperAdmin), [Role::President, Role::Secretary]);
-
-    expect(app(UpdateRolePermissions::class)($this->president, gridWith(Permission::MembersCreate, Role::President, false)))->toHaveCount(1);
 });

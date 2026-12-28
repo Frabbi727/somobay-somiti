@@ -13,6 +13,7 @@ use App\Domain\Accounting\Models\FundTransfer;
 use App\Domain\Accounting\Services\Accounts;
 use App\Domain\Accounting\Services\FundsGuard;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -69,6 +70,7 @@ final class ApproveFundTransfer
             $locked->update([
                 'status' => TransferStatus::Approved,
                 'approved_by' => $actor->id,
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->recorded_by),
                 'approved_at' => CarbonImmutable::now(),
                 'journal_entry_id' => $entry->id,
             ]);

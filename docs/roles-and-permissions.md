@@ -1,10 +1,10 @@
 # Roles and permissions
 
-This describes who can do what in Somobay Somiti **as the code enforces it** (checked October 2026). Every rule here is checked on the server, inside the action that does the work, not just by hiding a button.
+This describes who can do what in Somobay Somiti **as the code enforces it** (checked December 2026). Every rule here is checked on the server, inside the action that does the work, not just by hiding a button.
 
 ## How access works, in one paragraph
 
-Each staff person has one or more **roles**. Each role holds **permissions** (tick-boxes). The president can change which role holds which permission on **Administration › Role permissions**; every change is logged and the president and super admins get a bell message. Some rules are **never** tick-boxes and stay fixed in code: the second-person rules, who signs a rate plan and a year-end, the president's approval for large amounts, user management, and the read-only auditor.
+Each staff person has one or more **roles**. Each role holds **permissions** (tick-boxes). The Admin can change which role holds which permission on **Administration › Role permissions**; every change is logged and the president and Admins get a bell message. Some rules are **never** tick-boxes and stay fixed in code: the second-person rules, who signs a rate plan and a year-end, the president's approval for large amounts, user management, and the read-only auditor.
 
 There is **one somiti per installation**. There is no multi-organisation data split, so "one somiti cannot see another's data" is guaranteed by separate installations.
 
@@ -12,70 +12,100 @@ There is **one somiti per installation**. There is no multi-organisation data sp
 
 | Role | Bangla | What they are for |
 |---|---|---|
-| Super admin | সুপার এডমিন | Keeps the system running: staff accounts, society profile, SMS texts, backups. **Never** approves, reverses or posts money and cannot change their own roles. |
-| President | সভাপতি | Final say: approves rate plans (with the secretary), large expenses and refunds, investments, exits, the year-end (with an accountant); controls role permissions. |
-| Secretary | সম্পাদক | Members, registrations, meetings, resolutions, exit requests; co-approves rate plans; edits SMS texts. |
+| Admin (`super_admin`) | অ্যাডমিন | Runs everything: approves, rejects and reverses every request alone, adds members, staff accounts, role permissions, backups. Holds every permission; cannot change their own roles. |
+| President | সভাপতি | Sees everything financial; records money, invites members, runs meetings, prepares the year-end. Approves only what the Admin allows. |
+| Secretary | সম্পাদক | Invites and edits members, meetings, resolutions, exit requests; drafts rate plans; edits SMS texts. |
 | Cashier | ক্যাশিয়ার | Records money received and spent (maker). Cannot approve. |
-| Accountant | হিসাবরক্ষক | Checks and approves what the cashier records (checker), vouchers, reconciliation, dues, year-end preparation and approval, reports. |
+| Accountant | হিসাবরক্ষক | Records money, writes vouchers, reconciliation, dues, locks months, pays approved exits, prepares the year-end, reports. |
 | Auditor | নিরীক্ষক | Sees everything including the audit log; can run the books self-check; can never change anything. |
 | Member | সদস্য | Uses only the member portal / app: own dues, payments, statement; reports own bKash/Nagad payments. |
 
-A person may hold several roles. The rules below still apply person by person (for example, the person who recorded a payment never approves it, whatever roles they hold).
+A person may hold several roles. The rules below still apply person by person (for example, someone who is both Admin and cashier acts as the Admin).
 
 ## Rules fixed in code (cannot be changed on the permissions page)
 
 | Rule | Where it is enforced |
 |---|---|
-| Nobody approves an item they entered (payments, expenses, transfers, investments, exits, rate plans) | policies + database CHECKs |
-| Nobody reverses an item they approved (payments, expenses, transfers) | policies, actions, `*_reverser_differs` CHECKs |
-| A manual voucher is posted by someone other than whoever prepared or last edited it | `JournalDraftPolicy::post`, `PostJournalDraft`, `journal_drafts_poster_differs` trigger |
-| A rate plan needs the president **and** the secretary, two different people, neither the drafter | `RatePlanPolicy::approve` |
-| A year-end needs the president and an accountant, two different people; the accountant is not the one who prepared it | `YearEndPolicy`, `year_ends_two_approvers` and `year_ends_preparer_not_accountant_approver` CHECKs |
-| Expenses at or above `SOMITI_EXPENSE_PRESIDENT_THRESHOLD_POISHA` (default ৳10,000) are approved by the president | `ExpensePolicy::approve` |
-| Advance refunds at or above `SOMITI_REFUND_PRESIDENT_THRESHOLD_POISHA` (default ৳5,000) are made by the president | `RefundAdvance` |
-| Registrations are decided by the role at the current step of the approval order (default secretary → president); nobody decides their own or twice | `MemberApplicationPolicy::decide` |
-| The last registration approver's role keeps "add members" | `UpdateRegistrationApprovalChain`, `UpdateRolePermissions` |
+| Only the Admin may approve, post or reverse something they entered, approved or paid themselves, and the record is marked | `ApprovalAuthority`, `*_checker_differs` / `*_reverser_differs` CHECKs, `journal_drafts_poster_differs` trigger |
+| Anyone else with an approval permission never decides their own entry | `ApprovalAuthority` (used by every policy) + the same database rules |
+| Expenses at or above `SOMITI_EXPENSE_PRESIDENT_THRESHOLD_POISHA` (default ৳10,000) are approved only by the Admin | `ExpensePolicy::approve` |
+| Advance refunds at or above `SOMITI_REFUND_PRESIDENT_THRESHOLD_POISHA` (default ৳5,000) are made only by the Admin | `RefundAdvance` |
+| Nobody decides their own registration | `MemberApplicationPolicy::decide` |
+| The Admin keeps every permission | `UpdateRolePermissions` |
 | The auditor is read-only | `Permission::isLockedFor` |
-| The super admin never holds an approve/reverse/post permission | `Permission::isChecker`, `isLockedFor` |
-| Only the super admin manages staff accounts; nobody changes their own roles; one active super admin always remains | `UserPolicy`, `StaffUserRules` |
-| Only the president changes role permissions | `manageRolePermissions` gate |
-| Only the super admin runs backups and restores | `manageBackups` gate |
+| Only the Admin manages staff accounts; nobody changes their own roles; one active Admin always remains | `UserPolicy`, `StaffUserRules` |
+| Only the Admin changes role permissions | `manageRolePermissions` gate |
+| Only the Admin runs backups and restores | `manageBackups` gate |
 
 ## Default role → permission matrix
 
-✓ = given by default (the president can change any box that is not locked; "—" = locked, never allowed).
+✓ = given by default (the Admin can change any box that is not locked; "—" = locked, never allowed). * = an approval: starts with the Admin alone.
 
-| Permission | Super admin | President | Secretary | Cashier | Accountant | Auditor |
+| Permission | Admin | President | Secretary | Cashier | Accountant | Auditor |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | See members | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| See collections (payments, dues, expenses, transfers) | ✓ | ✓ | | ✓ | ✓ | ✓ |
-| See accounting | ✓ | ✓ | | | ✓ | ✓ |
-| See governance (meetings, resolutions, exits) | ✓ | ✓ | ✓ | | ✓ | ✓ |
+| See collections, dues, expenses and transfers | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| See accounting (vouchers, accounts, investments, year-end) | ✓ | ✓ | | | ✓ | ✓ |
+| See meetings, resolutions and exits | ✓ | ✓ | ✓ | | ✓ | ✓ |
 | See rate plans | ✓ | ✓ | ✓ | | ✓ | ✓ |
-| See messaging (SMS) | ✓ | | ✓ | | | ✓ |
+| See SMS templates and the SMS log | ✓ | | ✓ | | | ✓ |
 | See financial reports | ✓ | ✓ | | | ✓ | ✓ |
 | See member reports | ✓ | ✓ | ✓ | | ✓ | ✓ |
-| See cash reports | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| See audit log | ✓ | ✓ | | | | ✓ |
-| Add / edit / deactivate members, set portal passwords | | ✓ | ✓ | | | — |
-| Meetings, resolutions, request exits | | ✓ | ✓ | | | — |
-| Record payments, expenses, transfers | | ✓ | | ✓ | ✓ | — |
-| Approve / reverse payments, expenses, transfers | — | ✓ | | | ✓ | — |
-| Generate dues, waive late fees, refund advance | — | ✓ | | | ✓ | — |
-| Chart of accounts, open fiscal years | ✓ | | | | ✓ | — |
-| Manual vouchers (prepare/post), reverse vouchers | — | ✓ | | | ✓ | — |
-| Lock periods, import and match statements | | ✓ | | | ✓ | — |
-| Run books self-check | ✓ | | | | ✓ | ✓ |
-| Record investments | | ✓ | ✓ | | ✓ | — |
-| Approve investments, write them down | — | ✓ | | | | — |
-| Record investment income, close investments | — | ✓ | | | ✓ | — |
-| Prepare year-end, settle dividends | — | ✓ | | | ✓ | — |
-| Approve exits | — | ✓ | | | | — |
-| Pay out exits | — | ✓ | | | ✓ | — |
-| Draft rate plans | ✓ | | ✓ | | ✓ | — |
-| Cancel rate plans | — | ✓ | | | | — |
-| Edit SMS texts, resend failed SMS | ✓ | | ✓ | | | — |
-| Society profile, registration approval order | ✓ | ✓ | | | | — |
+| See cash reports (defaulters, collections, cash book) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| See the audit log | ✓ | ✓ | | | | ✓ |
+| Invite new members and record their papers | ✓ | ✓ | ✓ | | | — |
+| Approve, send back or reject registrations * | ✓ | | | | | — |
+| Add members directly * | ✓ | | | | | — |
+| Edit members and change shares | ✓ | ✓ | ✓ | | | — |
+| Deactivate or reactivate members | ✓ | ✓ | ✓ | | | — |
+| Set a member's portal password | ✓ | ✓ | ✓ | | | — |
+| Record payments | ✓ | ✓ | | ✓ | ✓ | — |
+| Approve or reject payments * | ✓ | | | | | — |
+| Reverse payments * | ✓ | | | | | — |
+| Generate monthly dues and late fees | ✓ | ✓ | | | ✓ | — |
+| Waive dues * | ✓ | | | | | — |
+| Refund advance balances * | ✓ | | | | | — |
+| Reverse advance refunds * | ✓ | | | | | — |
+| Record expenses | ✓ | ✓ | | ✓ | ✓ | — |
+| Approve or reject expenses (below the limit) * | ✓ | | | | | — |
+| Reverse expenses * | ✓ | | | | | — |
+| Record fund transfers | ✓ | ✓ | | ✓ | ✓ | — |
+| Approve or reject fund transfers * | ✓ | | | | | — |
+| Reverse fund transfers * | ✓ | | | | | — |
+| Manage the chart of accounts | ✓ | | | | ✓ | — |
+| Write manual vouchers | ✓ | ✓ | | | ✓ | — |
+| Post manual vouchers * | ✓ | | | | | — |
+| Reverse vouchers * | ✓ | | | | | — |
+| Open fiscal years | ✓ | | | | ✓ | — |
+| Lock, unlock and close months and years | ✓ | ✓ | | | ✓ | — |
+| Import bank/bKash statements | ✓ | ✓ | | | ✓ | — |
+| Match statement lines | ✓ | ✓ | | | ✓ | — |
+| Run the integrity checks | ✓ | | | | ✓ | ✓ |
+| Record investments | ✓ | ✓ | ✓ | | ✓ | — |
+| Approve or reject investments * | ✓ | | | | | — |
+| Record investment profit * | ✓ | | | | | — |
+| Write investments down * | ✓ | | | | | — |
+| Close or mature investments * | ✓ | | | | | — |
+| Reverse approved investments and added amounts * | ✓ | | | | | — |
+| Prepare the year-end | ✓ | ✓ | | | ✓ | — |
+| Approve and post the year-end * | ✓ | | | | | — |
+| Pay or credit dividends * | ✓ | | | | | — |
+| Schedule and run meetings | ✓ | ✓ | ✓ | | | — |
+| Propose and decide resolutions | ✓ | ✓ | ✓ | | | — |
+| Request or cancel member exits | ✓ | ✓ | ✓ | | | — |
+| Approve exit settlements * | ✓ | | | | | — |
+| Pay out exit settlements | ✓ | ✓ | | | ✓ | — |
+| Reverse exit payouts * | ✓ | | | | | — |
+| Draft and submit rate plans | ✓ | | ✓ | | ✓ | — |
+| Approve or send back rate plans * | ✓ | | | | | — |
+| Link a resolution to a rate plan | ✓ | ✓ | ✓ | | ✓ | — |
+| Cancel rate plans * | ✓ | | | | | — |
+| Propose changes to financial settings | ✓ | ✓ | ✓ | | ✓ | — |
+| Approve or reject financial settings changes * | ✓ | | | | | — |
+| Edit SMS templates | ✓ | | ✓ | | | — |
+| Edit the society profile (name, registration, logo) | ✓ | ✓ | | | | — |
+| Import members and opening balances (go-live) | ✓ | ✓ | | | | — |
+| Publish the somiti rules (new version of the terms) | ✓ | ✓ | ✓ | | | — |
 
 Source: `app/Enums/Permission.php` (`defaultRoles()`), `app/Enums/Area.php`.
 
@@ -88,6 +118,8 @@ Source: `app/Enums/Permission.php` (`defaultRoles()`), `app/Enums/Area.php`.
 | Member API (mobile app) | `/api/v1/...` | Sanctum tokens; every call is limited to the member's own records |
 
 ## Findings from the audit (October 2026)
+
+History: the two-person rules below were replaced on 2026-12-28 by one approval by the Admin.
 
 Fixed on branch `ux-roles-approvals`:
 - The super admin could give themselves the president role → now nobody changes their own roles, and role changes alert the president.

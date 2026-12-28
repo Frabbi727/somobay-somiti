@@ -26,6 +26,7 @@ use App\Domain\Members\Models\Member;
 use App\Domain\Members\Portal\MemberPosition;
 use App\Domain\Notifications\Services\WorkflowNotifier;
 use App\Domain\Settings\Enums\AdvancePolicy;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\RateResolver;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
@@ -144,6 +145,7 @@ final class ApprovePayment
                 'paid_through_after' => $after->paidThrough,
                 'status' => PaymentStatus::Approved,
                 'approved_by' => $actor->id,
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->recorded_by),
                 'approved_at' => CarbonImmutable::now(),
                 'journal_entry_id' => $entry->id,
                 'advance_policy_at_payment' => $policy,

@@ -160,7 +160,7 @@ final class LocalDemoSeeder extends Seeder
      */
     private function join(string $nameBn, string $nameEn, string $mobile, int $shares, array $nominees, YearMonth $from): void
     {
-        $member = app(CreateMember::class)($this->user('secretary'), MemberData::fromForm([
+        $member = app(CreateMember::class)($this->user('admin'), MemberData::fromForm([
             'name_bn' => $nameBn,
             'name_en' => $nameEn,
             'mobile' => $mobile,
@@ -229,7 +229,7 @@ final class LocalDemoSeeder extends Seeder
     }
 
     /**
-     * Cashier records, accountant approves: each member pays what is due, except —
+     * Cashier records, the Admin approves: each member pays what is due, except —
      * Salma prepaid a large advance in July 2025, Karim pays by bKash, and Jamal stops paying
      * after July 2026 (a defaulter with late fees). October 2026 is left for you to approve.
      */
@@ -273,7 +273,7 @@ final class LocalDemoSeeder extends Seeder
             'trx_id' => $method === PaymentMethod::Cash ? null : 'BK'.strtoupper(Str::random(8)),
         ]));
 
-        return $approve ? app(ApprovePayment::class)($this->user('accountant'), $payment) : $payment;
+        return $approve ? app(ApprovePayment::class)($this->user('admin'), $payment) : $payment;
     }
 
     /**
@@ -300,12 +300,12 @@ final class LocalDemoSeeder extends Seeder
                 'principal' => Money::ofTaka('20000'), 'funded_from' => 'bank', 'invested_on' => $month->day(20)->toDateString(),
                 'matures_on' => '2027-01-20', 'expected_rate' => '8.5',
             ]));
-            app(ApproveInvestment::class)($this->user('president'), $fdr);
+            app(ApproveInvestment::class)($this->user('admin'), $fdr);
         }
 
         if ($month->equals(YearMonth::of(2026, 6))) {
             $fdr = Investment::query()->where('instrument_no', 'FDR-2026-0117')->firstOrFail();
-            app(RecordInvestmentIncome::class)($this->user('accountant'), $fdr, Money::ofTaka('850'), Money::ofTaka('85'), $month->day(20), PaymentMethod::Bank, 'Half-yearly profit');
+            app(RecordInvestmentIncome::class)($this->user('admin'), $fdr, Money::ofTaka('850'), Money::ofTaka('85'), $month->day(20), PaymentMethod::Bank, 'Half-yearly profit');
         }
     }
 
@@ -321,7 +321,7 @@ final class LocalDemoSeeder extends Seeder
         ]));
 
         if ($approve) {
-            app(ApproveExpense::class)($this->user('accountant'), $expense);
+            app(ApproveExpense::class)($this->user('admin'), $expense);
         }
     }
 
@@ -333,7 +333,7 @@ final class LocalDemoSeeder extends Seeder
         ]));
 
         if ($approve) {
-            app(ApproveFundTransfer::class)($this->user('accountant'), $transfer);
+            app(ApproveFundTransfer::class)($this->user('admin'), $transfer);
         }
     }
 
@@ -368,8 +368,7 @@ final class LocalDemoSeeder extends Seeder
         }
 
         app(SubmitRatePlan::class)($this->user('accountant'), $plan);
-        app(ApproveRatePlan::class)($this->user('president'), $plan);
-        app(ApproveRatePlan::class)($this->user('secretary'), $plan);
+        app(ApproveRatePlan::class)($this->user('admin'), $plan);
     }
 
     /**
@@ -417,7 +416,7 @@ final class LocalDemoSeeder extends Seeder
             }
         }
 
-        // For the accountant to approve (the cashier recorded them).
+        // For the Admin to approve (the cashier recorded them).
         $this->pay($this->members['Rahim Uddin'], $this->outstanding($this->members['Rahim Uddin'], $october), PaymentMethod::Cash, approve: false);
         $this->pay($this->members['Karim Mia'], $this->outstanding($this->members['Karim Mia'], $october), PaymentMethod::Bkash, approve: false);
 

@@ -27,7 +27,7 @@ beforeEach(function (): void {
     $this->other = onboard(1, '2026-07');
     app(GenerateMonthlyDues::class)(YearMonth::parse('2026-07'));
     $payment = app(RecordPayment::class)(userWithRole(Role::Cashier), PaymentData::fromForm(['member_id' => $this->member->id, 'method' => 'cash', 'amount' => '700', 'received_on' => '2026-07-15']));
-    app(ApprovePayment::class)(userWithRole(Role::Accountant), $payment);
+    app(ApprovePayment::class)(admin(), $payment);
     $this->token = memberToken($this->member);
 });
 

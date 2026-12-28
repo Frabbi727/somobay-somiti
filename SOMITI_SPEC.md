@@ -56,13 +56,16 @@ Bangladesh's cooperative sector is large: the International Co-operative Allianc
 | G6 | Fast, friendly UI | Icon actions, confirmations, instant search, Bangla/English, mobile-responsive |
 
 ### 1.3 Actors (ব্যবহারকারী)
+
+> **Amendment, 2026-12-28 — single Admin approval.** `super_admin` is the Admin and decides every request alone, including their own entries (marked `self_decided` / `self_reversed`). Approval permissions start with the Admin; anyone else given one still never decides their own entry. Wherever this document asks for a second person, for the president, or for president + secretary/accountant approval, read "the Admin". Accounting, validation, resolution and immutability rules are unchanged.
+
 | Role | Bangla | Main powers |
 |------|--------|-------------|
-| super_admin | সুপার এডমিন | Settings, users, backups; cannot approve their own financial entries |
-| president | সভাপতি | Approves rate changes, year-end, exits, large expenses |
-| secretary | সম্পাদক | Members, meetings, resolutions; co-approves rate changes |
+| super_admin | অ্যাডমিন | The Admin: approves, rejects and reverses everything; settings, users, role permissions, backups |
+| president | সভাপতি | Records money, meetings, year-end preparation; approves only what the Admin allows |
+| secretary | সম্পাদক | Invites and edits members, meetings, resolutions; drafts rate changes |
 | cashier | ক্যাশিয়ার | Records collections (maker), bank deposits |
-| accountant | হিসাবরক্ষক | Approves payments (checker), vouchers, reconciliation, reports |
+| accountant | হিসাবরক্ষক | Vouchers, reconciliation, dues, year-end preparation, reports |
 | auditor | নিরীক্ষক | Read-only on everything, including the audit log |
 | member | সদস্য | Portal: own ledger, dues, receipts, submit bKash/Nagad TrxID |
 

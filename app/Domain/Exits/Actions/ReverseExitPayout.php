@@ -10,6 +10,7 @@ use App\Domain\Exits\Enums\ExitStatus;
 use App\Domain\Exits\Models\MemberExit;
 use App\Domain\Exits\Models\MemberExitPayoutReversal;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +46,7 @@ final class ReverseExitPayout
                 throw DomainRuleViolation::because('exits.errors.nothing_to_reverse', ['number' => $locked->exit_no]);
             }
 
-            if ($locked->paid_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->paid_by)) {
                 throw DomainRuleViolation::because('exits.errors.reverse_own_payout');
             }
 
@@ -61,6 +62,7 @@ final class ReverseExitPayout
                 'reversal_journal_entry_id' => $reversal->id,
                 'paid_by' => $locked->paid_by,
                 'reversed_by' => $actor->id,
+                'self_reversed' => ApprovalAuthority::isOwn($actor, $locked->paid_by),
                 'reason' => $reason,
             ]);
 

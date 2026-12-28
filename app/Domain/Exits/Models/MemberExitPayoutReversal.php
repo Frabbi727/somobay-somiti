@@ -19,6 +19,7 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * An exit payout undone by a mirror voucher (append-only): who paid it, who reversed it and why.
  *
+ * @property bool $self_reversed
  * @property int $id
  * @property int $member_exit_id
  * @property Money $amount_poisha
@@ -59,6 +60,7 @@ final class MemberExitPayoutReversal extends Model
     protected function casts(): array
     {
         return [
+            'self_reversed' => 'boolean',
             'amount_poisha' => MoneyCast::class,
             'created_at' => 'immutable_datetime',
         ];

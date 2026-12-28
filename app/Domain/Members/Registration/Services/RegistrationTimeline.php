@@ -10,11 +10,11 @@ use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
 use App\Domain\Members\Registration\Enums\TimelineState;
 use App\Domain\Members\Registration\Models\MemberApplication;
 use App\Domain\Members\Registration\Models\MemberApplicationDecision;
-use App\Domain\Settings\Models\SomitiProfile;
+use App\Domain\Settings\Services\ApprovalAuthority;
 
 /**
  * Turns a registration into what a member can read: submitted → each approval → active, with
- * who acted, when and why. Role names come from the chain, so the apps never hard-code them.
+ * who acted, when and why. Role names come from the server, so the apps never hard-code them.
  */
 final class RegistrationTimeline
 {
@@ -24,8 +24,7 @@ final class RegistrationTimeline
     public function steps(MemberApplication $application): array
     {
         $invited = $application->status === MemberApplicationStatus::Invited;
-        $chain = $invited ? SomitiProfile::current()->registrationApprovalChain() : $application->chain();
-        $decisions = $invited ? collect() : $application->currentDecisions()->keyBy('step');
+        $decisions = $invited ? [] : $application->currentDecisions()->all();
 
         $steps = [new TimelineStep(
             'submitted',
@@ -34,25 +33,26 @@ final class RegistrationTimeline
             $application->submitted_at,
         )];
 
-        foreach ($chain as $index => $role) {
-            /** @var MemberApplicationDecision|null $decision */
-            $decision = $decisions->get($index);
-
-            $state = match (true) {
-                $decision?->decision === RegistrationDecisionType::Approve => TimelineState::Done,
-                $decision?->decision === RegistrationDecisionType::Return => TimelineState::Returned,
-                $decision?->decision === RegistrationDecisionType::Reject => TimelineState::Rejected,
-                $application->status === MemberApplicationStatus::Submitted && $application->current_step === $index => TimelineState::Pending,
-                default => TimelineState::Waiting,
-            };
-
+        foreach (array_values($decisions) as $index => $decision) {
             $steps[] = new TimelineStep(
                 'step_'.$index,
-                __('registration.timeline.step', ['role' => $role->getLabel()]),
-                $state,
-                $decision?->created_at,
-                $decision?->user->name,
-                $decision?->reason,
+                __('registration.timeline.step', ['role' => $decision->role->getLabel()]),
+                match ($decision->decision) {
+                    RegistrationDecisionType::Approve => TimelineState::Done,
+                    RegistrationDecisionType::Return => TimelineState::Returned,
+                    RegistrationDecisionType::Reject => TimelineState::Rejected,
+                },
+                $decision->created_at,
+                $decision->user->name,
+                $decision->reason,
+            );
+        }
+
+        if ($invited || $application->status === MemberApplicationStatus::Submitted) {
+            $steps[] = new TimelineStep(
+                'step_'.count($decisions),
+                __('registration.timeline.step', ['role' => ApprovalAuthority::ADMIN->getLabel()]),
+                $invited ? TimelineState::Waiting : TimelineState::Pending,
             );
         }
 

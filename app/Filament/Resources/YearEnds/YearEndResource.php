@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources\YearEnds;
 
+use App\Domain\YearEnd\Enums\YearEndStatus;
 use App\Domain\YearEnd\Models\YearEnd;
 use App\Filament\Navigation\NavGroup;
 use App\Filament\Resources\YearEnds\Pages\ListYearEnds;
@@ -82,14 +83,21 @@ final class YearEndResource extends Resource
                 ->columnSpanFull()
                 ->schema([
                     TextEntry::make('preparer.name')->label(__('year_end.field.prepared_by')),
+                    TextEntry::make('approved_at')
+                        ->label(__('year_end.field.approval'))
+                        ->visible(fn (YearEnd $record): bool => $record->approved_at !== null || $record->status === YearEndStatus::Draft)
+                        ->state(fn (YearEnd $record): ?string => $record->approved_at === null ? null : Display::dateTime($record->approved_at))
+                        ->placeholder(__('year_end.field.awaiting')),
                     TextEntry::make('president_approved_at')
                         ->label(__('year_end.field.president_approval'))
-                        ->state(fn (YearEnd $record): ?string => $record->president_approved_at === null ? null : Display::dateTime($record->president_approved_at))
-                        ->placeholder(__('year_end.field.awaiting')),
+                        ->visible(fn (YearEnd $record): bool => $record->president_approved_at !== null)
+                        ->state(fn (YearEnd $record): ?string => $record->president_approved_at === null ? null : Display::dateTime($record->president_approved_at)),
+
                     TextEntry::make('accountant_approved_at')
                         ->label(__('year_end.field.accountant_approval'))
-                        ->state(fn (YearEnd $record): ?string => $record->accountant_approved_at === null ? null : Display::dateTime($record->accountant_approved_at))
-                        ->placeholder(__('year_end.field.awaiting')),
+                        ->visible(fn (YearEnd $record): bool => $record->accountant_approved_at !== null)
+                        ->state(fn (YearEnd $record): ?string => $record->accountant_approved_at === null ? null : Display::dateTime($record->accountant_approved_at)),
+
                 ]),
             HistorySection::make(),
         ]);

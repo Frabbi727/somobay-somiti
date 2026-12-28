@@ -43,7 +43,7 @@ use Illuminate\Support\Str;
 
 /**
  * T-19: the financial settings in force, a form to propose new ones, and every proposal with its
- * decision. A proposal applies only after someone other than the proposer approves it.
+ * decision. A proposal applies only after the Admin approves it.
  *
  * @property-read Schema $form
  */

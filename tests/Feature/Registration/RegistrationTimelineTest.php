@@ -6,7 +6,6 @@ use App\Domain\Members\Registration\Actions\DecideRegistration;
 use App\Domain\Members\Registration\Data\TimelineStep;
 use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
 use App\Domain\Members\Registration\Services\RegistrationTimeline;
-use App\Enums\Role;
 
 beforeEach(function (): void {
     app()->setLocale('en');
@@ -24,31 +23,27 @@ function shape($application): array
 it('shows the configured chain before the first submit', function (): void {
     $application = invite();
 
-    expect(shape($application))->toBe(['submitted:pending', 'step_0:waiting', 'step_1:waiting', 'activation:waiting'])
+    expect(shape($application))->toBe(['submitted:pending', 'step_0:waiting', 'activation:waiting'])
         ->and(app(RegistrationTimeline::class)->headline($application))->toBe('Your registration is incomplete')
-        ->and(app(RegistrationTimeline::class)->steps($application)[1]->label)->toBe('Secretary approval');
+        ->and(app(RegistrationTimeline::class)->steps($application)[1]->label)->toBe('Admin approval');
 });
 
-it('marks done, pending and waiting steps while approvals run', function (): void {
+it('marks done, pending and waiting steps around the approval', function (): void {
     $application = submittedRegistration();
-    expect(shape($application))->toBe(['submitted:done', 'step_0:pending', 'step_1:waiting', 'activation:waiting'])
-        ->and(app(RegistrationTimeline::class)->headline($application))->toBe('Secretary approval pending');
-
-    $application = app(DecideRegistration::class)(userWithRole(Role::Secretary), $application, RegistrationDecisionType::Approve);
-    expect(shape($application))->toBe(['submitted:done', 'step_0:done', 'step_1:pending', 'activation:waiting'])
-        ->and(app(RegistrationTimeline::class)->message($application))->toContain('approved by the Secretary');
+    expect(shape($application))->toBe(['submitted:done', 'step_0:pending', 'activation:waiting'])
+        ->and(app(RegistrationTimeline::class)->headline($application))->toBe('Admin approval pending');
 
     $application = approveRegistration($application);
-    expect(shape($application))->toBe(['submitted:done', 'step_0:done', 'step_1:done', 'activation:done']);
+    expect(shape($application))->toBe(['submitted:done', 'step_0:done', 'activation:done']);
 });
 
 it('shows who sent it back and why', function (): void {
-    $application = app(DecideRegistration::class)(userWithRole(Role::Secretary), submittedRegistration(), RegistrationDecisionType::Return, 'NID photo unclear');
+    $application = app(DecideRegistration::class)(admin(), submittedRegistration(), RegistrationDecisionType::Return, 'NID photo unclear');
 
     $steps = app(RegistrationTimeline::class)->steps($application);
     $decision = app(RegistrationTimeline::class)->decision($application);
 
-    expect(shape($application))->toBe(['submitted:done', 'step_0:returned', 'step_1:waiting', 'activation:waiting'])
+    expect(shape($application))->toBe(['submitted:done', 'step_0:returned', 'activation:waiting'])
         ->and($steps[1]->reason)->toBe('NID photo unclear')
         ->and($decision?->reason)->toBe('NID photo unclear')
         ->and(app(RegistrationTimeline::class)->headline($application))->toBe('Please correct your registration');

@@ -7,14 +7,14 @@ namespace App\Enums;
 use Filament\Support\Contracts\HasLabel;
 
 /**
- * What a staff role may see or do. The president decides which role holds which permission
- * (Settings › Role permissions); defaultRoles() is the starting point from SOMITI_SPEC.md §1.3.
+ * What a staff role may see or do. The Admin (super admin) holds every permission and cannot lose
+ * one; the Admin decides which other role holds which (Settings › Role permissions). defaultRoles()
+ * is the starting point.
  *
- * Some rules are never a tick-box and stay in code: maker-checker (nobody approves their own entry),
- * the signatures a rate plan and a year-end need, the president's approval above the large-amount
- * thresholds, user management (super admin), these permissions themselves (president), the
- * auditor staying read-only (isWrite() permissions can never be given to the auditor), and the
- * super admin never approving, reversing or posting money (isChecker() permissions, §1.3).
+ * Some rules are never a tick-box and stay in code: only the Admin may decide something they
+ * entered themselves (ApprovalAuthority), the Admin's approval above the large-amount thresholds,
+ * user management and these permissions (Admin), and the auditor staying read-only (isWrite()
+ * permissions can never be given to the auditor).
  */
 enum Permission: string implements HasLabel
 {
@@ -31,6 +31,8 @@ enum Permission: string implements HasLabel
     case ViewAuditLog = 'view.audit_log';
 
     // Members.
+    case MembersInvite = 'members.invite';
+    case RegistrationsDecide = 'registrations.decide';
     case MembersCreate = 'members.create';
     case MembersUpdate = 'members.update';
     case MembersDeactivate = 'members.deactivate';
@@ -54,6 +56,7 @@ enum Permission: string implements HasLabel
     // Accounting.
     case AccountsManage = 'accounts.manage';
     case JournalsManage = 'journals.manage';
+    case JournalsPost = 'journals.post';
     case JournalsReverse = 'journals.reverse';
     case FiscalYearsOpen = 'fiscal_years.open';
     case PeriodsLock = 'periods.lock';
@@ -69,6 +72,7 @@ enum Permission: string implements HasLabel
     case InvestmentsClose = 'investments.close';
     case InvestmentsReverse = 'investments.reverse';
     case YearEndPrepare = 'year_end.prepare';
+    case YearEndApprove = 'year_end.approve';
     case DividendsSettle = 'dividends.settle';
 
     // Governance and exits.
@@ -81,6 +85,7 @@ enum Permission: string implements HasLabel
 
     // Settings.
     case RatePlansDraft = 'rate_plans.draft';
+    case RatePlansApprove = 'rate_plans.approve';
     case RatePlansLinkResolution = 'rate_plans.link_resolution';
     case RatePlansCancel = 'rate_plans.cancel';
     case FinancialSettingsPropose = 'financial_settings.propose';
@@ -93,34 +98,32 @@ enum Permission: string implements HasLabel
     case TermsPublish = 'terms.publish';
 
     /**
-     * The roles that hold this permission until the president changes it.
+     * The roles that hold this permission until the Admin changes it. Approvals start with the
+     * Admin alone.
      *
      * @return list<Role>
      */
     public function defaultRoles(): array
     {
-        if ($this->area() !== null) {
-            return $this->area()->roles();
-        }
-
-        return match ($this) {
-            self::ViewAuditLog => [Role::SuperAdmin, Role::President, Role::Auditor],
-            self::MembersCreate, self::MembersUpdate, self::MembersDeactivate, self::MembersPortalPassword,
-            self::MeetingsManage, self::ResolutionsManage, self::ExitsRequest => [Role::Secretary, Role::President],
-            self::PaymentsRecord, self::ExpensesRecord, self::TransfersRecord => [Role::Cashier, Role::Accountant, Role::President],
-            self::AccountsManage, self::FiscalYearsOpen => [Role::SuperAdmin, Role::Accountant],
-            self::IntegrityRun => [Role::SuperAdmin, Role::Accountant, Role::Auditor],
-            self::InvestmentsRecord => [Role::Accountant, Role::Secretary, Role::President],
-            self::InvestmentsApprove, self::InvestmentsWriteDown, self::ExitsApprove, self::RatePlansCancel => [Role::President],
-            self::RatePlansDraft => [Role::SuperAdmin, Role::Secretary, Role::Accountant],
-            self::FinancialSettingsPropose => [Role::SuperAdmin, Role::Secretary, Role::Accountant, Role::President],
-            self::FinancialSettingsApprove => [Role::President, Role::Secretary],
-            self::RatePlansLinkResolution => [Role::SuperAdmin, Role::Secretary, Role::Accountant, Role::President],
-            self::SmsTemplatesEdit => [Role::SuperAdmin, Role::Secretary],
-            self::TermsPublish => [Role::President, Role::Secretary],
-            self::SomitiProfileEdit, self::OpeningImport => [Role::SuperAdmin, Role::President],
-            default => [Role::Accountant, Role::President],
+        $others = match (true) {
+            $this->area() !== null => $this->area()->roles(),
+            $this->isApproval() => [],
+            default => match ($this) {
+                self::ViewAuditLog => [Role::President, Role::Auditor],
+                self::MembersInvite, self::MembersUpdate, self::MembersDeactivate, self::MembersPortalPassword,
+                self::MeetingsManage, self::ResolutionsManage, self::ExitsRequest, self::TermsPublish => [Role::Secretary, Role::President],
+                self::PaymentsRecord, self::ExpensesRecord, self::TransfersRecord => [Role::Cashier, Role::Accountant, Role::President],
+                self::AccountsManage, self::FiscalYearsOpen => [Role::Accountant],
+                self::IntegrityRun => [Role::Accountant, Role::Auditor],
+                self::InvestmentsRecord, self::FinancialSettingsPropose, self::RatePlansLinkResolution => [Role::Accountant, Role::Secretary, Role::President],
+                self::RatePlansDraft => [Role::Secretary, Role::Accountant],
+                self::SmsTemplatesEdit => [Role::Secretary],
+                self::SomitiProfileEdit, self::OpeningImport => [Role::President],
+                default => [Role::Accountant, Role::President],
+            },
         };
+
+        return [Role::SuperAdmin, ...array_values(array_filter($others, fn (Role $role): bool => $role !== Role::SuperAdmin))];
     }
 
     /**
@@ -162,19 +165,20 @@ enum Permission: string implements HasLabel
     }
 
     /**
-     * Whether it approves, reverses, posts or pays out money — work the super admin, who manages
-     * the accounts of everyone else, must never do (SOMITI_SPEC.md §1.3).
+     * Whether it approves, reverses or pays out, or otherwise finishes something alone. These start
+     * with the Admin only; the Admin may give one to another role, for example to cover an absence.
      */
-    public function isChecker(): bool
+    public function isApproval(): bool
     {
         return in_array($this, [
+            self::RegistrationsDecide, self::MembersCreate,
             self::PaymentsApprove, self::PaymentsReverse, self::DuesWaive, self::AdvanceRefund, self::AdvanceRefundReverse,
             self::ExpensesApprove, self::ExpensesReverse, self::TransfersApprove, self::TransfersReverse,
-            self::JournalsManage, self::JournalsReverse,
+            self::JournalsPost, self::JournalsReverse,
             self::InvestmentsApprove, self::InvestmentsIncome, self::InvestmentsWriteDown, self::InvestmentsClose, self::InvestmentsReverse,
-            self::YearEndPrepare, self::DividendsSettle,
-            self::ExitsApprove, self::ExitsPay, self::ExitsReversePayout, self::RatePlansCancel,
-            self::FinancialSettingsApprove,
+            self::YearEndApprove, self::DividendsSettle,
+            self::ExitsApprove, self::ExitsReversePayout,
+            self::RatePlansApprove, self::RatePlansCancel, self::FinancialSettingsApprove,
         ], true);
     }
 
@@ -195,7 +199,6 @@ enum Permission: string implements HasLabel
         return match (true) {
             $role === Role::Member => 'permissions.member_locked',
             $role === Role::Auditor && $this->isWrite() => 'permissions.auditor_locked',
-            $role === Role::SuperAdmin && $this->isChecker() => 'permissions.super_admin_locked',
             default => null,
         };
     }

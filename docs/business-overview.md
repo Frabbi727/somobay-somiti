@@ -6,22 +6,22 @@ Somobay Somiti keeps the books of one cooperative society (সমবায় �
 
 1. **Members hold shares.** Each share means a fixed monthly savings deposit plus a service charge, at the prices in the rate plan for that month.
 2. **Dues are made every month** (automatically on the 1st) and paid oldest first. Money paid ahead becomes the member's **advance** and is used automatically as new dues arrive.
-3. **Two people for every money decision.** One person enters (maker), another approves (checker). Approval writes the entry in the books. The person who approved never reverses it.
+3. **One approval by the Admin for every money decision.** Staff enter, the Admin approves. Approval writes the entry in the books. The Admin may also approve their own entry; the history then says so.
 4. **Nothing is ever deleted or edited after approval.** Mistakes are reversed with a reason; prices change with a new rate plan from a future month.
 5. **The books prove themselves.** Double-entry vouchers, gap-free voucher numbers, and a nightly self-check that the books and every member's sub-ledger add up exactly.
 6. **Everyone is told what concerns them.** Approvers get a bell message when something waits for them; the person who entered it hears the outcome; members get an SMS when their payment is turned down.
 
 ## Who uses it
 
-Committee and office staff in the staff panel (president, secretary, cashier, accountant, auditor, super admin) and members in the portal / mobile app. See `roles-and-permissions.md`.
+Committee and office staff in the staff panel (president, secretary, cashier, accountant, auditor, Admin) and members in the portal / mobile app. See `roles-and-permissions.md`.
 
 ## A month in the life of the somiti
 
 1. **1st, 00:30** — dues for the month are created; members' advance is applied; members who owe get an SMS.
-2. **Through the month** — the cashier records cash/bank receipts; members report bKash/Nagad payments in the app; the accountant approves them (each approval prints a receipt and sends a receipt SMS). Expenses and transfers go the same way.
+2. **Through the month** — the cashier records cash/bank receipts; members report bKash/Nagad payments in the app; the Admin approves them (each approval prints a receipt and sends a receipt SMS). Expenses and transfers go the same way.
 3. **After the due day + grace days** — late fees are added automatically if the rate plan has them.
 4. **Month end** — the accountant imports bank statements, matches them, and locks the finished month.
-5. **Year end (30 June)** — the accountant prepares the year-end; the president and another accountant approve it; dividends are paid or credited to savings.
+5. **Year end (30 June)** — the accountant prepares the year-end; the Admin approves it; dividends are paid or credited to savings.
 
 ## Where to read more
 

@@ -42,6 +42,7 @@ use App\Domain\Settings\Actions\SubmitRatePlan;
 use App\Domain\Settings\Data\RatePlanData;
 use App\Domain\Settings\Models\RatePlan;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Money\Money;
@@ -55,6 +56,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Spatie\Permission\Models\Role as RoleModel;
 use Tests\TestCase;
 
 /*
@@ -91,6 +93,25 @@ function userWithRole(Role $role): User
     $user->assignRole($role->value);
 
     return $user;
+}
+
+/**
+ * The Admin, who approves everything (the same person each time within a test).
+ */
+function admin(): User
+{
+    $admin = User::query()->whereHas('roles', fn ($query) => $query->where('name', Role::SuperAdmin->value))->oldest('id')->first();
+
+    return $admin ?? userWithRole(Role::SuperAdmin);
+}
+
+/**
+ * The Admin lets a role do something that starts with the Admin alone, e.g. to cover an absence.
+ */
+function allow(Role $role, Permission ...$permissions): void
+{
+    test()->seed(RoleSeeder::class);
+    RoleModel::findByName($role->value)->givePermissionTo(array_map(fn (Permission $permission): string => $permission->value, $permissions));
 }
 
 /**
@@ -167,14 +188,13 @@ function ratePlanData(string $month, string $shareUnit = '500', array $overrides
 }
 
 /**
- * Drafts, submits and fully approves a plan (president + secretary), returning it fresh.
+ * Drafts, submits and approves a plan (as the Admin), returning it fresh.
  */
 function approvedPlan(string $month, string $shareUnit = '500', array $overrides = []): RatePlan
 {
     $plan = app(DraftRatePlan::class)(userWithRole(Role::Accountant), ratePlanData($month, $shareUnit, $overrides));
     app(SubmitRatePlan::class)(User::query()->findOrFail($plan->created_by), $plan);
-    app(ApproveRatePlan::class)(userWithRole(Role::President), $plan);
-    app(ApproveRatePlan::class)(userWithRole(Role::Secretary), $plan);
+    app(ApproveRatePlan::class)(admin(), $plan);
 
     return $plan->fresh() ?? throw new RuntimeException('plan vanished');
 }
@@ -241,12 +261,12 @@ function memberData(array $overrides = []): MemberData
 }
 
 /**
- * Onboards a member through CreateMember as the secretary.
+ * Onboards a member through CreateMember as the Admin.
  */
 function onboard(int $shares = 1, string $from = '2026-07', array $overrides = [], bool $acceptedTerms = true): Member
 {
     return app(CreateMember::class)(
-        userWithRole(Role::Secretary),
+        admin(),
         memberData($overrides),
         $shares,
         YearMonth::parse($from),
@@ -302,7 +322,7 @@ function receivePayment(Member $member, string $taka, string $method = 'cash', ?
         'duplicate_reason' => 'Second payment in the test',
     ]));
 
-    return app(ApprovePayment::class)(userWithRole(Role::Accountant), $payment);
+    return app(ApprovePayment::class)(admin(), $payment);
 }
 
 /**

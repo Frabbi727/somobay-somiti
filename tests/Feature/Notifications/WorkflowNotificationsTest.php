@@ -26,6 +26,7 @@ use App\Domain\Notifications\Models\SmsMessage;
 use App\Domain\Notifications\Services\WorkflowNotifier;
 use App\Domain\Settings\Actions\CreateStaffUser;
 use App\Domain\Settings\Data\StaffUserData;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Payments\PaymentResource;
 use App\Models\User;
@@ -79,17 +80,18 @@ function recordCash(User $by, Member $member, string $taka = '200'): Payment
 }
 
 it('tells only the people who can approve a new payment, in their own language, with a link', function (): void {
+    allow(Role::Accountant, Permission::PaymentsApprove);
     $this->accountant->update(['locale' => 'en']);
     $this->president->update(['locale' => 'bn']);
 
     $payment = recordCash($this->cashier, $this->member);
 
     expect(bellTitles($this->accountant))->toBe([__('notifications.payment.submitted.title', [], 'en')])
-        ->and(bellTitles($this->president))->toBe([__('notifications.payment.submitted.title', [], 'bn')])
+        ->and(bellTitles($this->president))->toBe([])
         ->and(bellTitles($this->cashier))->toBe([])
         ->and(bellTitles($this->secretary))->toBe([])
         ->and(bellTitles($this->auditor))->toBe([])
-        ->and(bellTitles($this->admin))->toBe([]);
+        ->and(bellTitles($this->admin))->toBe([__('notifications.payment.submitted.title', [], 'bn')]);
 
     $data = $this->accountant->notifications()->sole()->data;
 
@@ -98,6 +100,8 @@ it('tells only the people who can approve a new payment, in their own language, 
 });
 
 it('skips deactivated approvers', function (): void {
+    allow(Role::Accountant, Permission::PaymentsApprove);
+    allow(Role::President, Permission::PaymentsApprove);
     $this->president->forceFill(['deactivated_at' => now()])->save();
 
     recordCash($this->cashier, $this->member);
@@ -124,7 +128,7 @@ it('tells the cashier and the member when a payment is approved', function (): v
     $memberUser = app(PortalAccounts::class)->forMember($this->member);
     $payment = recordCash($this->cashier, $this->member->fresh());
 
-    app(ApprovePayment::class)($this->accountant, $payment);
+    app(ApprovePayment::class)(admin(), $payment);
 
     expect(bellTitles($this->cashier))->toBe([__('notifications.payment.approved.title')])
         ->and(bellTitles($memberUser))->toBe([__('notifications.member_payment.approved.title')])
@@ -135,7 +139,7 @@ it('tells the member why a payment was rejected, by SMS and in the portal', func
     $memberUser = app(PortalAccounts::class)->forMember($this->member);
     $payment = recordCash($this->cashier, $this->member->fresh());
 
-    app(RejectPayment::class)($this->accountant, $payment, 'Cash was counted short');
+    app(RejectPayment::class)(admin(), $payment, 'Cash was counted short');
 
     $sms = SmsMessage::query()->where('template_key', SmsTemplateKey::PaymentRejected->value)->sole();
 
@@ -147,10 +151,11 @@ it('tells the member why a payment was rejected, by SMS and in the portal', func
 });
 
 it('tells the recorder, the approver and the member when a payment is reversed', function (): void {
+    allow(Role::Accountant, Permission::PaymentsApprove);
     $payment = app(ApprovePayment::class)($this->accountant, recordCash($this->cashier, $this->member));
     DB::table('notifications')->delete();
 
-    app(ReversePayment::class)($this->president, $payment, 'Counted twice');
+    app(ReversePayment::class)(admin(), $payment, 'Counted twice');
 
     expect(bellTitles($this->cashier))->toBe([__('notifications.payment.reversed.title')])
         ->and(bellTitles($this->accountant))->toBe([__('notifications.payment.reversed.title')])
@@ -166,15 +171,15 @@ it('asks for an expense approval and reports the outcome to the recorder', funct
         'spent_on' => '2026-07-05', 'description' => 'Tea for the meeting',
     ]));
 
-    expect(bellTitles($this->accountant))->toBe([__('notifications.expense.submitted.title')])
+    expect(bellTitles($this->admin))->toBe([__('notifications.expense.submitted.title')])
         ->and(bellTitles($this->cashier))->toBe([]);
 
-    app(ApproveExpense::class)($this->accountant, $expense);
+    app(ApproveExpense::class)(admin(), $expense);
 
     expect(bellTitles($this->cashier))->toBe([__('notifications.expense.approved.title')]);
 });
 
-it('asks someone other than the author to post a voucher, and tells the author once posted', function (): void {
+it('asks the Admin to post a voucher, and tells the author once posted', function (): void {
     $draft = app(SaveJournalDraft::class)($this->accountant, null, JournalDraftData::fromForm([
         'voucher_type' => 'CV', 'entry_date' => '2026-07-05', 'narration' => 'Cash to bank',
         'lines' => [
@@ -183,10 +188,10 @@ it('asks someone other than the author to post a voucher, and tells the author o
         ],
     ]));
 
-    expect(bellTitles($this->president))->toBe([__('notifications.journal_draft.submitted.title')])
+    expect(bellTitles($this->admin))->toBe([__('notifications.journal_draft.submitted.title')])
         ->and(bellTitles($this->accountant))->toBe([]);
 
-    app(PostJournalDraft::class)($this->president, $draft);
+    app(PostJournalDraft::class)(admin(), $draft);
 
     expect(bellTitles($this->accountant))->toBe([__('notifications.journal_draft.posted.title')]);
 });
@@ -199,6 +204,7 @@ it('tells the president when a staff account is given roles', function (): void 
 });
 
 it('reminds approvers once a day about items waiting too long', function (): void {
+    allow(Role::Accountant, Permission::PaymentsApprove);
     $payment = recordCash($this->cashier, $this->member);
     DB::table('notifications')->delete();
     config(['somiti.approval_reminder_days' => 3]);
@@ -210,7 +216,7 @@ it('reminds approvers once a day about items waiting too long', function (): voi
     travelTo($later->toDateString());
 
     expect(app(SendApprovalReminders::class)($later))->toBe($approvers->count())
-        ->and($approvers->pluck('id'))->toContain($this->accountant->id, $this->president->id)
+        ->and($approvers->pluck('id'))->toContain($this->accountant->id, $this->admin->id)
         ->and(bellTitles($this->cashier))->toBe([])
         ->and(bellTitles($this->accountant))->toBe([__('notifications.reminder.waiting.title')]);
 

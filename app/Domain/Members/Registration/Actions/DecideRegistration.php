@@ -9,10 +9,10 @@ use App\Domain\Members\Portal\MemberTokens;
 use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
 use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
 use App\Domain\Members\Registration\Models\MemberApplication;
-use App\Domain\Members\Registration\Services\ApproverNotifier;
 use App\Domain\Notifications\Enums\SmsTemplateKey;
 use App\Domain\Notifications\Services\SmsSender;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Enums\Permission;
 use App\Models\User;
@@ -23,8 +23,7 @@ use Illuminate\Support\Facades\Gate;
 use Spatie\Activitylog\Support\CauserResolver;
 
 /**
- * One approver's decision on the current step (spec §6 R4-R7). Approve moves to the next role;
- * the last approval creates the member with the existing onboarding (member number, shares,
+ * The one decision on a registration (spec §6 R4-R7). Approve creates the member with the existing onboarding (member number, shares,
  * registration fee, welcome SMS). Return sends it back for correction; reject closes it for good.
  */
 final class DecideRegistration
@@ -33,7 +32,6 @@ final class DecideRegistration
 
     public function __construct(
         private readonly CreateMember $createMember,
-        private readonly ApproverNotifier $notifier,
         private readonly SmsSender $sms,
         private readonly MemberTokens $tokens,
         private readonly CauserResolver $causer,
@@ -62,25 +60,14 @@ final class DecideRegistration
                 throw DomainRuleViolation::because('registration.errors.not_pending');
             }
 
-            $role = $locked->currentRole();
-
-            if ($role === null || ! $actor->hasAnyOf($role)) {
-                throw DomainRuleViolation::because('registration.errors.not_your_step', ['role' => $role?->getLabel() ?? '—']);
-            }
-
             if ($locked->user_id === $actor->id) {
                 throw DomainRuleViolation::because('registration.errors.own_registration');
             }
 
-            if ($locked->hasDecidedThisSubmission($actor)) {
-                throw DomainRuleViolation::because('registration.errors.already_decided');
-            }
-
-            // The friendly messages above cover every case a user can reach; the policy is the
-            // single rule set (and adds the staff-only check).
             Gate::forUser($actor)->authorize('decide', $locked);
 
             $step = (int) $locked->current_step;
+            $role = ApprovalAuthority::decidingRole($actor);
 
             $locked->decisions()->create([
                 'submission_no' => $locked->submission_no,
@@ -92,7 +79,6 @@ final class DecideRegistration
             ]);
 
             match (true) {
-                $decision === RegistrationDecisionType::Approve && ! $locked->isLastStep() => $this->advance($locked),
                 $decision === RegistrationDecisionType::Approve => $this->activate($actor, $locked, $shares, $effectiveFrom),
                 $decision === RegistrationDecisionType::Return => $this->sendBack($locked, (string) $reason),
                 $decision === RegistrationDecisionType::Reject => $this->reject($locked, (string) $reason),
@@ -104,12 +90,6 @@ final class DecideRegistration
 
             return $locked;
         }, attempts: 3));
-    }
-
-    private function advance(MemberApplication $application): void
-    {
-        $application->forceFill(['current_step' => (int) $application->current_step + 1])->save();
-        $this->notifier->notifyStep($application);
     }
 
     private function activate(User $actor, MemberApplication $application, ?int $shares, ?YearMonth $effectiveFrom): void

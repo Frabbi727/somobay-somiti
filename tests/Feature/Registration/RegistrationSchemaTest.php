@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
 use App\Domain\Members\Registration\Models\MemberApplication;
 use App\Domain\Members\Registration\Models\MemberApplicationDecision;
-use App\Domain\Settings\Models\SomitiProfile;
 use App\Domain\Shared\Exceptions\ImmutableRecord;
 use App\Enums\Role;
 use App\Models\User;
@@ -60,10 +59,6 @@ it('needs a reason to return or reject', function (): void {
 
 it('never deletes an application', function (): void {
     expect(fn () => rawApplication()->delete())->toThrow(ImmutableRecord::class);
-});
-
-it('defaults the approval chain to secretary then president', function (): void {
-    expect(SomitiProfile::current()->registrationApprovalChain())->toBe([Role::Secretary, Role::President]);
 });
 
 it('tells the member what to do next', function (): void {

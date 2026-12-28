@@ -64,8 +64,7 @@ final class YearEndPoster
         ($this->closeYear)($actor, $fiscalYear);
 
         if (FiscalYear::query()->where('start_year', $fiscalYear->start_year + 1)->doesntExist()) {
-            // Opening a year is an accountant's job; the approving accountant opens it.
-            ($this->openYear)(User::query()->findOrFail($yearEnd->accountant_approved_by), $fiscalYear->start_year + 1);
+            ($this->openYear)($actor, $fiscalYear->start_year + 1);
         }
     }
 

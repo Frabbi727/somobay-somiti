@@ -1,6 +1,6 @@
 # Somobay Somiti
 
-Bookkeeping and member management for a Bangladeshi cooperative society (সমবায় সমিতি): members and shares, monthly dues, payments with maker-checker approval, expenses, investments, year-end profit distribution, a member portal and a mobile app API. Every amount is integer poisha in a double-entry ledger that checks itself every night.
+Bookkeeping and member management for a Bangladeshi cooperative society (সমবায় সমিতি): members and shares, monthly dues, payments approved by the Admin, expenses, investments, year-end profit distribution, a member portal and a mobile app API. Every amount is integer poisha in a double-entry ledger that checks itself every night.
 
 Built with Laravel 13, Filament 5 and PostgreSQL. The full specification is `SOMITI_SPEC.md`; coding rules are in `CLAUDE.md` / `AGENTS.md`.
 

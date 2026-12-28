@@ -15,6 +15,7 @@ use App\Domain\Contributions\Enums\PaymentMethod;
 use App\Domain\Contributions\Enums\PaymentStatus;
 use App\Domain\Contributions\Services\AdvanceLedger;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Support\Money\Money;
 use Carbon\CarbonImmutable;
@@ -96,7 +97,7 @@ it('approves by a different user and posts a receipt voucher allocated oldest fi
     travelTo('2026-07-05');
     $payment = app(RecordPayment::class)($this->cashier, paymentData($this->member->id, '1500', 'bkash', 'BK8ZQ1X2'));
 
-    $approved = app(ApprovePayment::class)($this->accountant, $payment);
+    $approved = app(ApprovePayment::class)(admin(), $payment);
     $entry = JournalEntry::query()->with('lines.account')->findOrFail($approved->journal_entry_id);
 
     // Registration 200, then July: service 20 + deposit 1000 (service before deposit by allocation order); 280 left over.
@@ -124,15 +125,15 @@ it('never lets the recorder approve their own payment', function (): void {
     DB::statement('UPDATE payments SET approved_by = recorded_by WHERE id = ?', [$payment->id]);
 })->throws(QueryException::class, 'payments_checker_differs');
 
-it('keeps cashiers, auditors and the super admin from approving', function (Role $role): void {
+it('keeps everyone the Admin has not allowed from approving', function (Role $role): void {
     $payment = app(RecordPayment::class)($this->cashier, paymentData($this->member->id, '200'));
 
     app(ApprovePayment::class)(userWithRole($role), $payment);
-})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Auditor, Role::SuperAdmin, Role::Secretary]);
+})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Auditor, Role::Accountant, Role::President, Role::Secretary]);
 
 it('does not approve twice', function (): void {
     $payment = app(RecordPayment::class)($this->cashier, paymentData($this->member->id, '200'));
-    app(ApprovePayment::class)($this->accountant, $payment);
+    app(ApprovePayment::class)(admin(), $payment);
 
     expect(paymentRuleKey(fn () => app(ApprovePayment::class)(userWithRole(Role::President), $payment)))->toBe('payments.errors.already_processed')
         ->and(JournalEntry::query()->count())->toBe(1);
@@ -143,22 +144,23 @@ it('rejects with a reason and lets the recorder cancel', function (): void {
     $withdrawn = app(RecordPayment::class)($this->cashier, paymentData($this->member->id, '300'));
 
     expect(paymentRuleKey(fn () => app(RejectPayment::class)($this->accountant, $rejected, 'no')))->toBe('payments.errors.reason_required')
-        ->and(app(RejectPayment::class)($this->accountant, $rejected, 'Cash short by ৳50')->status)->toBe(PaymentStatus::Rejected)
+        ->and(app(RejectPayment::class)(admin(), $rejected, 'Cash short by ৳50')->status)->toBe(PaymentStatus::Rejected)
         ->and(fn () => app(CancelPayment::class)($this->accountant, $withdrawn))->toThrow(AuthorizationException::class)
         ->and(app(CancelPayment::class)($this->cashier, $withdrawn)->status)->toBe(PaymentStatus::Cancelled)
         ->and(JournalEntry::query()->count())->toBe(0);
 });
 
-it('refunds unused advance and needs the president above the threshold', function (): void {
+it('refunds unused advance and needs the Admin above the threshold', function (): void {
+    allow(Role::Accountant, Permission::AdvanceRefund);
     receivePayment($this->member, '10200'); // 200 registration, 10,000 advance
 
     expect(paymentRuleKey(fn () => app(RefundAdvance::class)($this->accountant, $this->member, Money::ofTaka('5000'), PaymentMethod::Cash, 'Member asked')))
         ->toBe('payments.errors.refund_needs_president')
-        ->and(paymentRuleKey(fn () => app(RefundAdvance::class)(userWithRole(Role::President), $this->member, Money::ofTaka('10000.01'), PaymentMethod::Cash, 'Member asked')))
+        ->and(paymentRuleKey(fn () => app(RefundAdvance::class)(admin(), $this->member, Money::ofTaka('10000.01'), PaymentMethod::Cash, 'Member asked')))
         ->toBe('payments.errors.refund_exceeds_advance');
 
     app(RefundAdvance::class)($this->accountant, $this->member, Money::ofTaka('4999.99'), PaymentMethod::Cash, 'Member asked');
-    app(RefundAdvance::class)(userWithRole(Role::President), $this->member, Money::ofTaka('5000.01'), PaymentMethod::Bank, 'Member asked');
+    app(RefundAdvance::class)(admin(), $this->member, Money::ofTaka('5000.01'), PaymentMethod::Bank, 'Member asked');
 
     expect(app(AdvanceLedger::class)->balance($this->member->id)->poisha)->toBe(0)
         ->and(glBalance('2111'))->toBe(0);
@@ -173,13 +175,14 @@ it('blocks edits to allocations and advance entries in the database', function (
 })->throws(QueryException::class, 'append-only');
 
 it('is reversed by someone other than whoever approved it', function (): void {
+    allow(Role::Accountant, Permission::PaymentsApprove, Permission::PaymentsReverse);
     $payment = app(ApprovePayment::class)($this->accountant, app(RecordPayment::class)($this->cashier, paymentData($this->member->id, '200')));
 
     expect($this->accountant->can('reverse', $payment))->toBeFalse()
         ->and(paymentRuleKey(fn () => app(ReversePayment::class)($this->accountant, $payment, 'Counted twice')))->toBe('payments.errors.reverse_own_approval')
         ->and($payment->fresh()?->status)->toBe(PaymentStatus::Approved);
 
-    $reversed = app(ReversePayment::class)(userWithRole(Role::President), $payment, 'Counted twice');
+    $reversed = app(ReversePayment::class)(admin(), $payment, 'Counted twice');
 
     expect($reversed->status)->toBe(PaymentStatus::Reversed);
     assertBooksTieOut();

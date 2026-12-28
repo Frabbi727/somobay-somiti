@@ -8,6 +8,7 @@ use App\Domain\Contributions\Enums\DueOrigin;
 use App\Domain\Contributions\Enums\DueStatus;
 use App\Domain\Contributions\Models\Due;
 use App\Domain\Members\Models\Member;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -37,7 +38,7 @@ final class CancelBackDues
             $locked = Member::query()->whereKey($member->getKey())->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('cancelBackDues', $locked);
 
-            if ($locked->created_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->created_by)) {
                 throw DomainRuleViolation::because('dues.errors.cancel_own_back_dues');
             }
 
@@ -74,6 +75,7 @@ final class CancelBackDues
             activity('dues')->performedOn($locked)->causedBy($actor)->event('back_dues_cancelled')
                 ->withProperties([
                     'reason' => trim($reason),
+                    'self_decided' => ApprovalAuthority::isOwn($actor, $locked->created_by),
                     'count' => $dues->count(),
                     'amount_poisha' => $dues->sum(fn (Due $due): int => $due->amount_poisha->poisha),
                 ])

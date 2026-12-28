@@ -90,7 +90,7 @@ return new class extends Migration
 
         $checker = array_values(array_map(
             fn (Permission $permission): string => $permission->value,
-            array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->isChecker()),
+            array_filter(Permission::cases(), fn (Permission $permission): bool => $permission->isApproval()),
         ));
 
         $roleId = DB::table($tables['roles'])->where('name', Role::SuperAdmin->value)->value('id');

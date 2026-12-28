@@ -164,7 +164,7 @@ it('5. reverses a ৳3,000 payment after three advance applications and reopens 
     expect(app(AdvanceLedger::class)->balance($member->id)->poisha)->toBe(100000);
 
     travelTo('2026-10-10');
-    app(ReversePayment::class)(userWithRole(Role::Accountant), $payment, 'Counterfeit notes found');
+    app(ReversePayment::class)(admin(), $payment, 'Counterfeit notes found');
 
     expect($payment->fresh()?->status)->toBe(PaymentStatus::Reversed)
         ->and(collect(depositDues($member))->every(fn (array $due): bool => $due[1] === 0))->toBeTrue()
@@ -190,7 +190,7 @@ it('7. keeps every invariant through a mixed history', function (): void {
     generateMonth('2026-08');
     travelTo('2026-08-09');
     receivePayment($b, '250', 'nagad', 'NG55AA77');
-    app(ReversePayment::class)(userWithRole(Role::President), $toReverse, 'Entered for the wrong member');
+    app(ReversePayment::class)(admin(), $toReverse, 'Entered for the wrong member');
 
     generateMonth('2026-09');
 
@@ -208,7 +208,7 @@ it('6. cancels the locked months when a lock payment is reversed, and later mont
     generateMonth('2026-09');
 
     travelTo('2026-09-10');
-    app(ReversePayment::class)(userWithRole(Role::Accountant), $payment, 'Cheque bounced');
+    app(ReversePayment::class)(admin(), $payment, 'Cheque bounced');
 
     $open = fn (): array => Due::query()->where('member_id', $member->id)->where('type', DueType::Deposit)->where('status', DueStatus::Open)
         ->orderBy('month')->get()->mapWithKeys(fn (Due $due): array => [(string) $due->month => [$due->amount_poisha->poisha, $due->paid_poisha->poisha, $due->prepaid_locked]])->all();
@@ -239,7 +239,7 @@ it('6b. locks the freed months again for a new lock payment after a reversal', f
     $first = receivePayment($member, '3000');
 
     travelTo('2026-07-06');
-    app(ReversePayment::class)(userWithRole(Role::Accountant), $first, 'Cheque bounced');
+    app(ReversePayment::class)(admin(), $first, 'Cheque bounced');
 
     travelTo('2026-07-07');
     receivePayment($member, '1500'); // July + August, September locked

@@ -55,7 +55,7 @@ it('records, and on the president’s approval invests by payment voucher into i
         ->and($investment->investment_no)->toMatch('/^INV-\d{4}$/')
         ->and($investment->expected_rate_bps)->toBe(850);
 
-    $approved = app(ApproveInvestment::class)($this->president, $investment);
+    $approved = app(ApproveInvestment::class)(admin(), $investment);
 
     expect($approved->status)->toBe(InvestmentStatus::Active)
         ->and($approved->journalEntry?->voucher_no)->toStartWith('PV-')
@@ -68,8 +68,8 @@ it('records, and on the president’s approval invests by payment voucher into i
 });
 
 it('keeps each 13xx account equal to its register', function (): void {
-    app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData()));
-    app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData(['type' => 'savings_certificate', 'principal' => Money::ofTaka('10000')])));
+    app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData()));
+    app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData(['type' => 'savings_certificate', 'principal' => Money::ofTaka('10000')])));
 
     $checks = collect(app(Reconciliation::class)->controlVsSubledger(CarbonImmutable::parse('2026-09-30')))
         ->filter(fn ($check): bool => str_starts_with($check->account->code, '13'));
@@ -97,36 +97,36 @@ it('refuses manual vouchers to accounts kept by a register', function (string $c
         ],
     ]));
 
-    expect(investmentRule(fn () => app(PostJournalDraft::class)(userWithRole(Role::Accountant), $draft)))->toBe('journal.errors.register_account');
+    expect(investmentRule(fn () => app(PostJournalDraft::class)(admin(), $draft)))->toBe('journal.errors.register_account');
 })->with(['1301', '2111']);
 
 it('warns, without blocking, when company securities exceed 10% of the surplus', function (): void {
     $investment = app(RecordInvestment::class)($this->accountant, investmentData(['type' => 'company_securities', 'principal' => Money::ofTaka('2500')]));
 
-    $approved = app(ApproveInvestment::class)($this->president, $investment);
+    $approved = app(ApproveInvestment::class)(admin(), $investment);
 
     expect($approved->status)->toBe(InvestmentStatus::Active)
         ->and($approved->limit_warnings)->toContain('৳ ২,৫০০.০০')
         ->and($approved->limit_warnings)->toContain('৳ ২,০০০.০০');
 });
 
-it('needs the president, never the maker', function (Role $role): void {
+it('needs the Admin', function (Role $role): void {
     $investment = app(RecordInvestment::class)($this->accountant, investmentData());
 
     app(ApproveInvestment::class)($role === Role::Accountant ? $this->accountant : userWithRole($role), $investment);
-})->with([Role::Accountant, Role::Secretary, Role::SuperAdmin])->throws(AuthorizationException::class);
+})->with([Role::Accountant, Role::Secretary, Role::President])->throws(AuthorizationException::class);
 
 it('refuses an investment the paying account cannot cover', function (): void {
     $investment = app(RecordInvestment::class)($this->accountant, investmentData(['funded_from' => 'cash']));
 
-    expect(investmentRule(fn () => app(ApproveInvestment::class)($this->president, $investment)))->toBe('accounting.errors.insufficient_funds');
+    expect(investmentRule(fn () => app(ApproveInvestment::class)(admin(), $investment)))->toBe('accounting.errors.insufficient_funds');
 });
 
 it('needs a passed investment resolution where configured', function (): void {
     config(['somiti.require_resolution_for' => ['investment']]);
     $investment = app(RecordInvestment::class)($this->accountant, investmentData());
 
-    expect(investmentRule(fn () => app(ApproveInvestment::class)($this->president, $investment)))->toBe('governance.errors.resolution_required');
+    expect(investmentRule(fn () => app(ApproveInvestment::class)(admin(), $investment)))->toBe('governance.errors.resolution_required');
 });
 
 it('validates the details and lets the maker cancel or the president reject', function (): void {
@@ -137,12 +137,12 @@ it('validates the details and lets the maker cancel or the president reject', fu
     $second = app(RecordInvestment::class)($this->accountant, investmentData());
 
     expect(app(CancelInvestment::class)($this->accountant, $first)->status)->toBe(InvestmentStatus::Cancelled)
-        ->and(app(RejectInvestment::class)($this->president, $second, 'Rate too low this month')->status)->toBe(InvestmentStatus::Rejected)
+        ->and(app(RejectInvestment::class)(admin(), $second, 'Rate too low this month')->status)->toBe(InvestmentStatus::Rejected)
         ->and(Investment::query()->where('status', 'active')->count())->toBe(0);
 });
 
 it('keeps the register append-only', function (): void {
-    $investment = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData()));
+    $investment = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData()));
 
     expect(fn () => DB::table('investment_ledger_entries')->where('investment_id', $investment->id)->update(['delta_poisha' => 1]))
         ->toThrow(QueryException::class);
@@ -163,7 +163,7 @@ it('records and approves an investment from the screens', function (): void {
         ->assertHasNoFormErrors();
 
     $investment = Investment::query()->sole();
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire\Livewire::test(ListInvestments::class)
         ->callAction(TestAction::make('approve')->table($investment), data: ['confirm_text' => $investment->investment_no])
@@ -176,7 +176,7 @@ it('records and approves an investment from the screens', function (): void {
 });
 
 it('invests in a shop under its own account and keeps its name', function (): void {
-    $shop = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData([
+    $shop = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData([
         'type' => 'shop',
         'name' => 'Shop no. 12, New Market',
         'institution' => 'Rahim Traders (seller)',

@@ -173,7 +173,7 @@ it('bills back-dues before the share start and regular dues from it', function (
     config(['somiti.back_dues.enabled' => true, 'somiti.back_dues.entry_premium_bps' => 1000]);
 
     $member = app(CreateMember::class)(
-        userWithRole(Role::Secretary),
+        admin(),
         memberData(['mobile' => '01799999999']),
         1,
         YearMonth::parse('2026-10'),

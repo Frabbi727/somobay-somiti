@@ -46,7 +46,7 @@ it('never lets two approvals spend the same cash (P8.S1)', function (): void {
             'spent_on' => $date,
             'description' => 'Competing withdrawal',
         ]))->id;
-        $checkers[] = $staff(Role::President)->id;
+        $checkers[] = $staff(Role::SuperAdmin)->id;
     }
 
     $results = inParallel(4, function (int $index) use ($checkers, $expenses): string {

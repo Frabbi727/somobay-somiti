@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     approvedPlan('2026-07', '500');
-    userWithRole(Role::Secretary);
+    admin();
     $this->application = invite('01811111111');
     $this->token = app(MemberTokens::class)->issue($this->application->user)['access_token'];
     $this->terms = (int) MembershipTerms::current()->version;
@@ -28,8 +28,8 @@ it('shows an empty registration with the steps ahead', function (): void {
         ->assertJsonPath('data.next_action', 'complete')
         ->assertJsonPath('data.can_edit', true)
         ->assertJsonPath('data.headline', 'Your registration is incomplete')
-        ->assertJsonCount(4, 'data.timeline')
-        ->assertJsonPath('data.timeline.1.label', 'Secretary approval')
+        ->assertJsonCount(3, 'data.timeline')
+        ->assertJsonPath('data.timeline.1.label', 'Admin approval')
         ->assertJsonPath('data.timeline.1.state', 'waiting')
         ->assertJsonPath('data.data.mobile', '01811111111')
         ->assertJsonPath('data.data.nominees', []);
@@ -71,7 +71,7 @@ it('submits once per key and then waits for the secretary', function (): void {
         ->assertJsonPath('data.status.value', 'submitted')
         ->assertJsonPath('data.next_action', 'wait')
         ->assertJsonPath('data.can_edit', false)
-        ->assertJsonPath('data.headline', 'Secretary approval pending')
+        ->assertJsonPath('data.headline', 'Admin approval pending')
         ->assertJsonPath('data.timeline.1.state', 'pending');
 
     $this->postJson('/api/v1/registration/submit', ['idempotency_key' => $key, 'terms_version' => $this->terms])->assertOk()->assertJsonPath('data.status.value', 'submitted');

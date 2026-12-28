@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Policies;
 
 use App\Domain\Accounting\Models\JournalDraft;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Models\User;
@@ -32,14 +33,13 @@ final class JournalDraftPolicy
     }
 
     /**
-     * Maker-checker: someone other than whoever prepared or last edited the voucher posts it.
+     * The Admin posts it, or someone they allowed who neither prepared nor last edited it.
      */
     public function post(User $user, JournalDraft $draft): bool
     {
         return ! $draft->isPosted()
             && ! $draft->trashed()
-            && ! $draft->isAuthoredBy($user)
-            && $user->may(Permission::JournalsManage);
+            && ApprovalAuthority::allows($user, Permission::JournalsPost, $draft->created_by, $draft->updated_by);
     }
 
     public function delete(User $user, JournalDraft $draft): bool

@@ -15,9 +15,9 @@ use App\Domain\Contributions\Enums\PaymentMethod;
 use App\Domain\Contributions\Models\AdvanceLedgerEntry;
 use App\Domain\Contributions\Services\AdvanceLedger;
 use App\Domain\Members\Models\Member;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\FinancialSettings;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
-use App\Enums\Role;
 use App\Models\User;
 use App\Support\Money\Money;
 use App\Support\Time\YearMonth;
@@ -28,7 +28,7 @@ use Spatie\Activitylog\Support\CauserResolver;
 
 /**
  * BR-16: pays a member's unused advance back (PV: Dr 2111 / Cr cash or bank).
- * Refunds at or above the configured threshold need the president.
+ * Refunds at or above the configured threshold need the Admin.
  */
 final class RefundAdvance
 {
@@ -53,7 +53,7 @@ final class RefundAdvance
 
         $threshold = app(FinancialSettings::class)->advanceRefundPresidentThreshold();
 
-        if ($amount->isGreaterThanOrEqualTo($threshold) && ! $actor->hasAnyOf(Role::President)) {
+        if ($amount->isGreaterThanOrEqualTo($threshold) && ! ApprovalAuthority::isAdmin($actor)) {
             throw DomainRuleViolation::because('payments.errors.refund_needs_president', ['threshold' => $threshold->format(app()->getLocale())]);
         }
 

@@ -20,6 +20,7 @@ use App\Domain\Investments\Models\Investment;
 use App\Domain\Investments\Models\InvestmentTopUp;
 use App\Domain\Investments\Services\InvestmentLimits;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -88,6 +89,7 @@ final class ApproveInvestmentTopUp
             $locked->update([
                 'status' => InvestmentTopUpStatus::Approved,
                 'approved_by' => $actor->id,
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->recorded_by),
                 'approved_at' => CarbonImmutable::now(),
                 'journal_entry_id' => $entry->id,
                 'limit_warnings' => $warnings === [] ? null : implode("\n", $warnings),

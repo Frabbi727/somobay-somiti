@@ -28,7 +28,7 @@ beforeEach(function (): void {
     app()->setLocale('en');
     CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-10-03 10:00:00', 'Asia/Dhaka'));
     approvedPlan('2026-07', '500');
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 });
 
 afterEach(function (): void {

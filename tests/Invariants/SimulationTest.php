@@ -143,9 +143,8 @@ final class Simulation
         ]);
 
         $plan = app(DraftRatePlan::class)($this->as(Role::Accountant), $data);
-        app(SubmitRatePlan::class)($this->as(Role::Accountant), $plan);
-        app(ApproveRatePlan::class)($this->as(Role::President), $plan);
-        app(ApproveRatePlan::class)($this->as(Role::Secretary), $plan);
+        app(SubmitRatePlan::class)(admin(), $plan);
+        app(ApproveRatePlan::class)(admin(), $plan);
         $this->count('rate plans');
     }
 
@@ -170,12 +169,12 @@ final class Simulation
 
     private function pay(): void
     {
-        $this->attempt('payments', fn () => app(ApprovePayment::class)($this->as(Role::Accountant), $this->record()));
+        $this->attempt('payments', fn () => app(ApprovePayment::class)(admin(), $this->record()));
     }
 
     private function payAndReject(): void
     {
-        $this->attempt('rejections', fn () => app(RejectPayment::class)($this->as(Role::Accountant), $this->record(), 'Amount does not match the slip'));
+        $this->attempt('rejections', fn () => app(RejectPayment::class)(admin(), $this->record(), 'Amount does not match the slip'));
     }
 
     private function reverse(): void
@@ -183,7 +182,7 @@ final class Simulation
         $payment = Payment::query()->where('status', PaymentStatus::Approved)->inRandomOrder($this->random->getInt(1, PHP_INT_MAX))->first();
 
         if ($payment !== null) {
-            $this->attempt('reversals', fn () => app(ReversePayment::class)($this->as(Role::Accountant), $payment, 'Cheque bounced, simulated'));
+            $this->attempt('reversals', fn () => app(ReversePayment::class)(admin(), $payment, 'Cheque bounced, simulated'));
         }
     }
 
@@ -194,7 +193,7 @@ final class Simulation
 
         if ($balance->isPositive()) {
             $amount = Money::ofPoisha($this->random->getInt(1, $balance->poisha));
-            $this->attempt('refunds', fn () => app(RefundAdvance::class)($this->as(Role::President), $member, $amount, PaymentMethod::Cash, 'Member asked for the advance back'));
+            $this->attempt('refunds', fn () => app(RefundAdvance::class)(admin(), $member, $amount, PaymentMethod::Cash, 'Member asked for the advance back'));
         }
     }
 

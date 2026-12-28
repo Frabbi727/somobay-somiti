@@ -6,9 +6,9 @@ namespace App\Policies;
 
 use App\Domain\Settings\Enums\RatePlanStatus;
 use App\Domain\Settings\Models\RatePlan;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
-use App\Enums\Role;
 use App\Models\User;
 
 /**
@@ -55,9 +55,7 @@ final class RatePlanPolicy
     public function approve(User $user, RatePlan $plan): bool
     {
         return $plan->status === RatePlanStatus::PendingApproval
-            && $plan->created_by !== $user->id
-            && $user->hasAnyOf(Role::President, Role::Secretary)
-            && ! $plan->hasDecided($user);
+            && ApprovalAuthority::allows($user, Permission::RatePlansApprove, $plan->created_by);
     }
 
     public function cancel(User $user, RatePlan $plan): bool

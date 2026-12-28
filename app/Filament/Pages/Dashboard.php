@@ -37,6 +37,7 @@ final class Dashboard extends BaseDashboard
         }
 
         $quick = array_values(array_filter([
+            $this->link('approvals', 'approvals.title', Heroicon::OutlinedCheckBadge, 'primary', ApprovalsPage::canAccess() ? ApprovalsPage::getUrl() : null),
             $this->link('collect', 'dashboard.quick.collect', Heroicon::OutlinedBanknotes, 'success', CollectPayment::canAccess() ? CollectPayment::getUrl() : null),
             $this->link('newMember', 'dashboard.quick.invite', Heroicon::OutlinedUserPlus, 'primary', $user->can('create', MemberApplication::class) ? MemberApplicationResource::getUrl() : null),
             $this->link('addMember', 'dashboard.quick.add_member', Heroicon::OutlinedUserGroup, 'gray', $user->can('create', Member::class) ? MemberResource::getUrl('create') : null),

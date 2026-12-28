@@ -118,8 +118,7 @@ it('previews exactly the registration top-up that approval then charges', functi
         ->and($preview->topUpAmount->poisha)->toBe(15000);
 
     app(SubmitRatePlan::class)(User::query()->findOrFail($plan->created_by), $plan);
-    app(ApproveRatePlan::class)(userWithRole(Role::President), $plan->fresh());
-    app(ApproveRatePlan::class)(userWithRole(Role::Secretary), $plan->fresh());
+    app(ApproveRatePlan::class)(admin(), $plan->fresh());
 
     $charged = Due::query()->where('rate_plan_id', $plan->id)->where('type', DueType::Registration)->get();
 

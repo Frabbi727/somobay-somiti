@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Domain\Contributions\Enums\DueOrigin;
-use App\Domain\Members\Models\Member;
 use App\Domain\Members\Registration\Actions\SubmitRegistration;
 use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
 use App\Domain\Members\Registration\Models\MemberApplication;
@@ -28,7 +27,7 @@ beforeEach(function (): void {
 });
 
 it('invites a member from the members list', function (): void {
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 
     Livewire::test(ListMembers::class)
         ->callAction('invite', ['mobile' => '01811-111111', 'password' => 'secret-123', 'password_confirmation' => 'secret-123'])
@@ -41,7 +40,7 @@ it('invites a member from the members list', function (): void {
 it('lists registrations and filters those waiting for me', function (): void {
     $waiting = submittedRegistration('01811111111');
     $draft = invite('01822222222');
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 
     Livewire::test(ListMemberApplications::class)
         ->assertCanSeeTableRecords([$waiting, $draft])
@@ -50,32 +49,25 @@ it('lists registrations and filters those waiting for me', function (): void {
         ->assertCanNotSeeTableRecords([$draft]);
 });
 
-it('takes a registration through both approvals after typing the mobile', function (): void {
+it('approves a registration after typing the mobile', function (): void {
     $application = submittedRegistration();
     $this->actingAs(userWithRole(Role::Secretary));
+    Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])->assertActionHidden('approve');
+
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->assertSee('Secretary approval')
-        ->callAction('approve', ['confirm_text' => 'wrong'])
+        ->assertSee('Admin approval')
+        ->callAction('approve', ['shares' => 3, 'effective_from' => '2026-07', 'confirm_text' => 'wrong'])
         ->assertHasActionErrors(['confirm_text']);
 
-    expect($application->fresh()?->current_step)->toBe(0);
+    expect($application->fresh()?->status)->toBe(MemberApplicationStatus::Submitted);
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->callAction('approve', ['confirm_text' => '01811111111'])
-        ->assertHasNoActionErrors();
-
-    expect($application->fresh()?->current_step)->toBe(1);
-
-    $this->actingAs(userWithRole(Role::President));
-
-    Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->assertActionVisible('approve')
         ->callAction('approve', ['shares' => 3, 'effective_from' => '2026-07', 'confirm_text' => '01811111111'])
         ->assertHasNoActionErrors();
 
-    expect($application->fresh()?->status)->toBe(MemberApplicationStatus::Approved)
-        ->and(Member::query()->sole()->sharesIn(YearMonth::of(2026, 7)))->toBe(3);
+    expect($application->fresh()?->status)->toBe(MemberApplicationStatus::Approved);
 });
 
 it('keeps showing every nominee after a decision', function (): void {
@@ -83,19 +75,17 @@ it('keeps showing every nominee after a decision', function (): void {
         nominee(['name' => 'Karima', 'share_percent' => '60']),
         nominee(['name' => 'Rahim', 'relation_id' => relationId('son'), 'nid' => '1234567891', 'share_percent' => '40']),
     ]]), (string) Str::uuid(), portalConsent());
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->callAction('approve', ['confirm_text' => '01811111111'])
+        ->callAction('sendBack', ['reason' => 'Photo missing', 'confirm_text' => '01811111111'])
         ->assertHasNoActionErrors()
-        ->assertSee('Rahim')
-        ->assertSee('President approval pending')
-        ->assertDontSee('Secretary approval pending');
+        ->assertSee('Rahim');
 });
 
 it('links an approved registration to its member', function (): void {
     $application = approveRegistration(submittedRegistration());
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
         ->assertSee('Approved')
@@ -104,15 +94,11 @@ it('links an approved registration to its member', function (): void {
         ->assertActionHidden('approve');
 });
 
-it('starts the final approval in the first month without dues', function (): void {
+it('starts the approval in the first month without dues', function (): void {
     onboard();
     generateMonth('2026-07');
     $application = submittedRegistration();
-    $this->actingAs(userWithRole(Role::Secretary));
-    Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->callAction('approve', ['confirm_text' => '01811111111']);
-
-    $this->actingAs(userWithRole(Role::President));
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
         ->mountAction('approve')
@@ -140,7 +126,7 @@ it('hides the decision buttons from the wrong role', function (): void {
 it('sends back and rejects with a reason', function (): void {
     $returned = submittedRegistration('01811111111');
     $rejected = app(SubmitRegistration::class)(completeRegistration(invite('01822222222'), ['nid' => '1111111111']), (string) Str::uuid(), portalConsent());
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $returned->getRouteKey()])
         ->callAction('sendBack', ['reason' => 'Photo missing', 'confirm_text' => '01811111111'])
@@ -154,16 +140,9 @@ it('sends back and rejects with a reason', function (): void {
         ->and($rejected->fresh()?->status)->toBe(MemberApplicationStatus::Rejected);
 });
 
-it('previews the registration fee on the final approval', function (): void {
+it('previews the registration fee on the approval', function (): void {
     $application = submittedRegistration();
-    $this->actingAs(userWithRole(Role::Secretary));
-    Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->mountAction('approve')
-        ->assertMountedActionModalDontSee(__('members.back_dues.total'));
-    Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
-        ->callAction('approve', ['confirm_text' => '01811111111']);
-
-    $this->actingAs(userWithRole(Role::President));
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberApplication::class, ['record' => $application->getRouteKey()])
         ->mountAction('approve')

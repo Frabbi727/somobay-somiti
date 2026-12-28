@@ -87,11 +87,10 @@ it('published version is read-only in the UI', function (): void {
 });
 
 it('keeps the rules list from staff without members access', function (): void {
-    $president = userWithRole(Role::President);
     $secretary = userWithRole(Role::Secretary);
     $grid = app(RolePermissions::class)->grid();
     $grid[Permission::ViewMembers->value][Role::Secretary->value] = false;
-    app(UpdateRolePermissions::class)($president, $grid);
+    app(UpdateRolePermissions::class)(admin(), $grid);
 
     $this->actingAs($secretary->fresh());
 

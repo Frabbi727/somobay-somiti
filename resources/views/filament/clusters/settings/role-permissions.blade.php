@@ -31,7 +31,7 @@
                                                 class="fi-checkbox-input"
                                                 aria-label="{{ $role->getLabel() }}: {{ $permission->getLabel() }}"
                                                 wire:model="grid.{{ $permission->name }}.{{ $role->value }}"
-                                                @disabled(! $canEdit)
+                                                @disabled(! $canEdit || $role === $admin)
                                             >
                                         @endif
                                     </td>

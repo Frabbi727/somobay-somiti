@@ -144,9 +144,9 @@ it('deactivates with a reason and reactivates', function (): void {
         ->and(app(ReactivateMember::class)($secretary, $inactive)->status)->toBe(MemberStatus::Active);
 });
 
-it('lets only the secretary and president manage members', function (Role $role): void {
+it('lets only the Admin add members directly unless someone is allowed to', function (Role $role): void {
     app(CreateMember::class)(userWithRole($role), memberData(), 1, YearMonth::of(2026, 7));
-})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Accountant, Role::Auditor, Role::SuperAdmin]);
+})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Accountant, Role::Auditor, Role::Secretary, Role::President]);
 
 it('keeps a due amount fixed in the model and the database', function (): void {
     $due = Due::query()->where('member_id', onboard()->id)->sole();
@@ -166,6 +166,6 @@ it('keeps paid within the amount at the database level', function (): void {
 it('marks a rate plan as used once a due references it', function (): void {
     onboard();
 
-    expect(memberRuleKey(fn () => app(CancelRatePlan::class)(userWithRole(Role::President), $this->plan, 'Wrong fee')))
+    expect(memberRuleKey(fn () => app(CancelRatePlan::class)(admin(), $this->plan, 'Wrong fee')))
         ->toBe('rates.errors.month_in_use');
 });

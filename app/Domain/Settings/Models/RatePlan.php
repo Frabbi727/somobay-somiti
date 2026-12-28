@@ -6,14 +6,12 @@ namespace App\Domain\Settings\Models;
 
 use App\Domain\Governance\Models\Resolution;
 use App\Domain\Settings\Enums\AdvancePolicy;
-use App\Domain\Settings\Enums\ApprovalDecision;
 use App\Domain\Settings\Enums\LateFeeBase;
 use App\Domain\Settings\Enums\LateFeeFrequency;
 use App\Domain\Settings\Enums\LateFeeMode;
 use App\Domain\Settings\Enums\RatePlanStatus;
 use App\Domain\Settings\Enums\RegistrationFeePolicy;
 use App\Domain\Shared\Exceptions\ImmutableRecord;
-use App\Enums\Role;
 use App\Models\User;
 use App\Policies\RatePlanPolicy;
 use App\Support\Money\Bps;
@@ -34,6 +32,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * One version of the somiti's rates, applying from effective_from until a later approved
  * plan starts (BR-5). Approved plans never change (BR-6); corrections are new versions.
  *
+ * @property bool $self_decided
  * @property int|null $resolution_id
  * @property int $id
  * @property string $code
@@ -113,23 +112,6 @@ final class RatePlan extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /**
-     * Roles that approved the current submission.
-     *
-     * @return list<Role>
-     */
-    public function approvedRoles(): array
-    {
-        return array_values(array_unique(array_map(
-            fn (RatePlanApproval $approval): Role => $approval->role,
-            $this->approvals()
-                ->where('submission_no', $this->submission_no)
-                ->where('decision', ApprovalDecision::Approve)
-                ->get()
-                ->all(),
-        ), SORT_REGULAR));
-    }
-
     public function hasDecided(User $user): bool
     {
         return $this->approvals()
@@ -190,6 +172,7 @@ final class RatePlan extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
             'effective_from' => YearMonthCast::class,
             'status' => RatePlanStatus::class,
             'is_retroactive' => 'boolean',

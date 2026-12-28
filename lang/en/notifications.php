@@ -62,7 +62,6 @@ return [
 
     'year_end' => [
         'submitted' => ['title' => 'A year-end is waiting for your approval', 'body' => 'Year-end :reference is prepared (net profit :amount). Review it, then approve it.'],
-        'next_approval' => ['title' => 'A year-end needs your approval to post', 'body' => 'One of the two approvals for year-end :reference is done. Your approval posts it.'],
         'posted' => ['title' => 'The year-end was posted', 'body' => 'Year-end :reference is approved and posted. Dividends can now be paid or credited to savings.'],
     ],
 
@@ -74,7 +73,7 @@ return [
     ],
 
     'journal_draft' => [
-        'submitted' => ['title' => 'A voucher is waiting to be checked and posted', 'body' => ':reference (:amount): :party. Someone other than the person who prepared it must check and post it.'],
+        'submitted' => ['title' => 'A voucher is waiting to be checked and posted', 'body' => ':reference (:amount): :party. Check it, then post it.'],
         'posted' => ['title' => 'Your voucher was posted', 'body' => ':reference (:amount) was checked and posted to the books.'],
     ],
 

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\YearEnd\Enums\YearEndStatus;
 use App\Domain\YearEnd\Models\YearEnd;
 use App\Enums\Area;
 use App\Enums\Permission;
-use App\Enums\Role;
 use App\Models\User;
 
 /**
@@ -34,18 +34,8 @@ final class YearEndPolicy
 
     public function approve(User $user, YearEnd $yearEnd): bool
     {
-        if ($yearEnd->status !== YearEndStatus::Draft) {
-            return false;
-        }
-
-        if ($user->hasAnyOf(Role::President) && $yearEnd->president_approved_by === null) {
-            return $yearEnd->accountant_approved_by !== $user->id;
-        }
-
-        return $user->hasAnyOf(Role::Accountant)
-            && $yearEnd->accountant_approved_by === null
-            && $yearEnd->president_approved_by !== $user->id
-            && $yearEnd->prepared_by !== $user->id;
+        return $yearEnd->status === YearEndStatus::Draft
+            && ApprovalAuthority::allows($user, Permission::YearEndApprove, $yearEnd->prepared_by);
     }
 
     public function update(User $user, YearEnd $yearEnd): bool

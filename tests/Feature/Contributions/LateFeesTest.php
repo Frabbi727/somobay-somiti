@@ -117,7 +117,7 @@ it('waives an unpaid late fee with a reason', function (): void {
     expect(fn () => app(WaiveLateFee::class)(userWithRole(Role::Cashier), $fee, 'Member was in hospital'))->toThrow(AuthorizationException::class)
         ->and(fn () => app(WaiveLateFee::class)(userWithRole(Role::Accountant), $fee, 'ok'))->toThrow(DomainRuleViolation::class);
 
-    $waived = app(WaiveLateFee::class)(userWithRole(Role::Accountant), $fee, 'Member was in hospital');
+    $waived = app(WaiveLateFee::class)(admin(), $fee, 'Member was in hospital');
 
     expect($waived->status)->toBe(DueStatus::Waived)
         ->and($waived->note)->toBe('Member was in hospital')

@@ -13,7 +13,9 @@ use App\Domain\Members\Enums\RegistrationDocument;
 use App\Domain\Members\Models\Member;
 use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
 use App\Domain\Members\Registration\Enums\RegistrationNextAction;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\ImmutableRecord;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\User;
 use App\Policies\MemberApplicationPolicy;
@@ -30,7 +32,7 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 /**
- * A member's own registration: their draft details and nominees, where it is in the approval chain,
+ * A member's own registration: their draft details and nominees, where its approval stands,
  * and — once approved — the member it became. Never deleted.
  *
  * @property int $id
@@ -96,10 +98,8 @@ final class MemberApplication extends Model
      */
     public function scopeWaitingFor(Builder $query, User $user): void
     {
-        $roles = $user->getRoleNames()->all();
-
         $query->where('status', MemberApplicationStatus::Submitted)
-            ->whereRaw('(approval_chain ->> current_step) = ANY(?::text[])', ['{'.implode(',', $roles).'}']);
+            ->when(! $user->may(Permission::RegistrationsDecide), fn (Builder $query): Builder => $query->whereRaw('false'));
     }
 
     /**
@@ -143,25 +143,11 @@ final class MemberApplication extends Model
     }
 
     /**
-     * The approval steps of the current submission (snapshot taken at submit).
-     *
-     * @return list<Role>
+     * Who the registration waits for: always the Admin, also for one submitted under an older chain.
      */
-    public function chain(): array
-    {
-        return array_map(fn (string $role): Role => Role::from($role), $this->approval_chain ?? []);
-    }
-
     public function currentRole(): ?Role
     {
-        return $this->status === MemberApplicationStatus::Submitted && $this->current_step !== null
-            ? ($this->chain()[$this->current_step] ?? null)
-            : null;
-    }
-
-    public function isLastStep(): bool
-    {
-        return $this->current_step !== null && $this->current_step === count($this->chain()) - 1;
+        return $this->status === MemberApplicationStatus::Submitted ? ApprovalAuthority::ADMIN : null;
     }
 
     /**
@@ -170,11 +156,6 @@ final class MemberApplication extends Model
     public function currentDecisions(): Collection
     {
         return $this->decisions()->where('submission_no', $this->submission_no)->get();
-    }
-
-    public function hasDecidedThisSubmission(User $user): bool
-    {
-        return $this->decisions()->where('submission_no', $this->submission_no)->where('user_id', $user->id)->exists();
     }
 
     public function nextAction(): RegistrationNextAction

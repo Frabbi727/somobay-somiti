@@ -7,6 +7,7 @@ namespace App\Domain\Settings\Actions;
 use App\Domain\Notifications\Services\WorkflowNotifier;
 use App\Domain\Settings\Enums\FinancialSettingsStatus;
 use App\Domain\Settings\Models\FinancialSettingsVersion;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -46,6 +47,7 @@ final class RejectFinancialSettings
             $locked->update([
                 'status' => FinancialSettingsStatus::Rejected,
                 'decided_by' => $actor->id,
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->proposed_by),
                 'decided_at' => CarbonImmutable::now(),
                 'rejection_reason' => $reason,
             ]);

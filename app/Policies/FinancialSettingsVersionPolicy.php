@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Settings\Enums\FinancialSettingsStatus;
 use App\Domain\Settings\Models\FinancialSettingsVersion;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Permission;
 use App\Models\User;
 
@@ -33,8 +34,7 @@ final class FinancialSettingsVersionPolicy
     public function approve(User $user, FinancialSettingsVersion $version): bool
     {
         return $version->status === FinancialSettingsStatus::Pending
-            && $version->proposed_by !== $user->id
-            && $user->may(Permission::FinancialSettingsApprove);
+            && ApprovalAuthority::allows($user, Permission::FinancialSettingsApprove, $version->proposed_by);
     }
 
     public function reject(User $user, FinancialSettingsVersion $version): bool

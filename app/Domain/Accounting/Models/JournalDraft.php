@@ -20,6 +20,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * A manual voucher being prepared. It may be incomplete or unbalanced until it is posted,
  * at which point PostJournal validates it and it becomes read-only.
  *
+ * @property bool $self_decided
  * @property int $id
  * @property VoucherType $voucher_type
  * @property CarbonImmutable $entry_date
@@ -88,6 +89,7 @@ final class JournalDraft extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
             'voucher_type' => VoucherType::class,
             'entry_date' => 'immutable_date',
             'lines' => 'array',

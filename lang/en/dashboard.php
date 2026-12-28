@@ -15,6 +15,8 @@ return [
     'expenses_to_approve' => 'Expenses to approve',
     'transfers_to_approve' => 'Fund transfers to approve',
     'investments_to_approve' => 'Investments to approve',
+    'top_ups_to_approve' => 'Added investments to approve',
+    'financial_settings_to_approve' => 'Financial settings to approve',
     'rate_plans_to_approve' => 'Rate plans to approve',
     'year_ends_to_approve' => 'Year-ends to approve',
     'exits_to_approve' => 'Exits to approve',
@@ -41,7 +43,7 @@ return [
     'my_submissions_help' => 'Your latest entries, where each one stands, and who can act on it now.',
     'my_submissions_empty' => 'Nothing yet. Payments, expenses and other things you enter will appear here with their status.',
     'waiting_for' => 'waiting for: :names',
-    'nobody_can_act' => 'nobody can approve it right now — ask the president to check role permissions',
+    'nobody_can_act' => 'nobody can approve it right now — ask the Admin',
     'posted' => 'Posted',
     'draft' => 'Waiting to be posted',
     'type' => [

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Enums\Area;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Clusters\Settings\Resources\RatePlans\RatePlanResource;
 use App\Filament\Clusters\Settings\Resources\SmsTemplates\SmsTemplateResource;
@@ -79,7 +81,7 @@ it('shows each role its own part of the panel and nothing else', function (Role 
     'accountant' => [Role::Accountant, ['members', 'payments', 'collect', 'expenses', 'vouchers', 'investments', 'meetings', 'exits', 'year_end_wizard', 'year_ends', 'rate_plans', 'trial_balance', 'member_statement', 'cash_book', 'integrity']],
     'president' => [Role::President, ['members', 'payments', 'collect', 'expenses', 'vouchers', 'investments', 'meetings', 'exits', 'year_end_wizard', 'year_ends', 'rate_plans', 'trial_balance', 'member_statement', 'cash_book', 'integrity']],
     'auditor' => [Role::Auditor, ['members', 'payments', 'expenses', 'vouchers', 'investments', 'meetings', 'exits', 'year_ends', 'rate_plans', 'sms_templates', 'trial_balance', 'member_statement', 'cash_book', 'integrity']],
-    'super admin' => [Role::SuperAdmin, ['members', 'payments', 'expenses', 'vouchers', 'investments', 'meetings', 'exits', 'year_ends', 'rate_plans', 'sms_templates', 'users', 'trial_balance', 'member_statement', 'cash_book', 'integrity']],
+    'super admin' => [Role::SuperAdmin, ['members', 'payments', 'collect', 'expenses', 'vouchers', 'investments', 'meetings', 'exits', 'year_end_wizard', 'year_ends', 'rate_plans', 'sms_templates', 'users', 'trial_balance', 'member_statement', 'cash_book', 'integrity']],
 ]);
 
 it('shows money figures on the dashboard only to roles that handle money', function (): void {
@@ -89,6 +91,42 @@ it('shows money figures on the dashboard only to roles that handle money', funct
     $this->actingAs(userWithRole(Role::Cashier));
     $this->get(Dashboard::getUrl())->assertOk()->assertSee(__('dashboard.cash_in_hand', [], 'bn'))->assertSee(__('dashboard.my_pending_payments', [], 'bn'));
 
-    $this->actingAs(userWithRole(Role::Accountant));
+    $this->actingAs(admin());
     $this->get(Dashboard::getUrl())->assertOk()->assertSee(__('dashboard.payments_to_approve', [], 'bn'));
+});
+
+/*
+| The Admin sees and may do everything. This walks whatever the panel has, so a page, menu entry or
+| permission added later fails here if the Admin is left out.
+*/
+it('opens every page and menu entry of the staff panel for the Admin', function (): void {
+    $this->actingAs(admin());
+    $panel = Filament::getPanel('admin');
+    $screens = [...$panel->getPages(), ...$panel->getResources()];
+
+    expect(count($screens))->toBeGreaterThan(40);
+
+    foreach ($screens as $screen) {
+        expect($screen::canAccess())->toBeTrue("{$screen} is closed to the Admin")
+            ->and($screen::shouldRegisterNavigation())->toBeTrue("{$screen} is missing from the menu");
+
+        $status = $this->get($screen::getUrl())->getStatusCode();
+        expect($status)->toBeIn([200, 302], "{$screen} answered {$status}");
+    }
+});
+
+it('gives the Admin every permission, area and staff ability', function (): void {
+    $admin = admin();
+
+    foreach (Permission::cases() as $permission) {
+        expect($admin->may($permission))->toBeTrue($permission->value);
+    }
+
+    foreach (Area::cases() as $area) {
+        expect($area->allows($admin))->toBeTrue($area->name);
+    }
+
+    foreach (['generateDues', 'runIntegrityChecks', 'manageRolePermissions', 'manageBackups', 'viewAuditLog'] as $ability) {
+        expect($admin->can($ability))->toBeTrue($ability);
+    }
 });

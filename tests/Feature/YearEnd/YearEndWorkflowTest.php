@@ -17,6 +17,7 @@ use App\Domain\YearEnd\Data\AppropriationRates;
 use App\Domain\YearEnd\Enums\YearEndStatus;
 use App\Domain\YearEnd\Models\DividendLine;
 use App\Domain\YearEnd\Models\YearEnd;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Pages\YearEnd\YearEndWizard;
 use App\Filament\Resources\YearEnds\Pages\ViewYearEnd;
@@ -86,7 +87,7 @@ it('requires every month but the last to be locked first', function (): void {
     expect(workflowRule(fn () => prepare($this->fy)))->toBe('year_end.errors.periods_open');
 });
 
-it('prepares a draft, then posts it on the president’s and accountant’s approval', function (): void {
+it('prepares a draft, then posts it on the Admin’s approval', function (): void {
     lockAllButLast($this->fy);
     $draft = prepare($this->fy);
 
@@ -96,10 +97,7 @@ it('prepares a draft, then posts it on the president’s and accountant’s appr
         ->and($draft->dividend_pool_poisha->poisha)->toBe(820000)
         ->and($draft->total_share_months)->toBe(36);
 
-    app(ApproveYearEnd::class)($this->president, $draft);
-    expect($draft->fresh()?->status)->toBe(YearEndStatus::Draft);
-
-    $posted = app(ApproveYearEnd::class)(userWithRole(Role::Accountant), $draft);
+    $posted = app(ApproveYearEnd::class)(admin(), $draft);
 
     expect($posted->status)->toBe(YearEndStatus::Posted)
         ->and(glBalance('4111'))->toBe(0)
@@ -127,7 +125,7 @@ it('refuses an approval when the books changed after the draft', function (): vo
 
     app(PostJournal::class)($this->accountant, simpleEntry('5101', '1101', '10', '2027-06-20'));
 
-    expect(workflowRule(fn () => app(ApproveYearEnd::class)($this->president, $draft)))->toBe('year_end.errors.stale');
+    expect(workflowRule(fn () => app(ApproveYearEnd::class)(admin(), $draft)))->toBe('year_end.errors.stale');
 
     $again = prepare($this->fy);
     expect($again->net_profit_poisha->poisha)->toBe(999000);
@@ -137,30 +135,30 @@ it('needs two different approvers: the president and an accountant', function ()
     lockAllButLast($this->fy);
     $draft = prepare($this->fy);
 
-    app(ApproveYearEnd::class)($this->president, $draft);
+    app(ApproveYearEnd::class)(admin(), $draft);
 
     expect(fn () => app(ApproveYearEnd::class)($this->president, $draft))->toThrow(AuthorizationException::class)
         ->and(fn () => app(ApproveYearEnd::class)(userWithRole(Role::Secretary), $draft))->toThrow(AuthorizationException::class);
 });
 
-it('does not let the accountant who prepared it sign as the accountant', function (): void {
+it('does not let whoever prepared it approve, unless that is the Admin', function (): void {
+    allow(Role::Accountant, Permission::YearEndApprove);
     lockAllButLast($this->fy);
     $draft = prepare($this->fy);
-    app(ApproveYearEnd::class)($this->president, $draft);
     $preparer = User::query()->findOrFail($draft->prepared_by);
 
     expect($preparer->can('approve', $draft->fresh()))->toBeFalse()
         ->and(workflowRule(fn () => app(ApproveYearEnd::class)($preparer, $draft)))->toBe('year_end.errors.preparer_cannot_approve');
 
-    DB::statement('UPDATE year_ends SET accountant_approved_by = prepared_by WHERE id = ?', [$draft->id]);
-})->throws(QueryException::class, 'year_ends_preparer_not_accountant_approver');
+    DB::statement('UPDATE year_ends SET approved_by = prepared_by WHERE id = ?', [$draft->id]);
+})->throws(QueryException::class, 'year_ends_checker_differs');
 
 it('needs a passed year-end resolution where configured', function (): void {
     config(['somiti.require_resolution_for' => ['year_end']]);
     lockAllButLast($this->fy);
     $draft = prepare($this->fy);
 
-    expect(workflowRule(fn () => app(ApproveYearEnd::class)($this->president, $draft)))->toBe('governance.errors.resolution_required');
+    expect(workflowRule(fn () => app(ApproveYearEnd::class)(admin(), $draft)))->toBe('governance.errors.resolution_required');
 });
 
 it('closes a loss year into the deficit without any dividend', function (): void {
@@ -168,8 +166,7 @@ it('closes a loss year into the deficit without any dividend', function (): void
     lockAllButLast($this->fy);
 
     $draft = prepare($this->fy);
-    app(ApproveYearEnd::class)($this->president, $draft);
-    $posted = app(ApproveYearEnd::class)(userWithRole(Role::Accountant), $draft);
+    $posted = app(ApproveYearEnd::class)(admin(), $draft);
 
     expect($posted->net_profit_poisha->poisha)->toBe(-500000)
         ->and($posted->appropriation_journal_entry_id)->toBeNull()
@@ -182,8 +179,7 @@ it('closes a loss year into the deficit without any dividend', function (): void
 it('keeps posted year-ends and dividend amounts fixed', function (): void {
     lockAllButLast($this->fy);
     $draft = prepare($this->fy);
-    app(ApproveYearEnd::class)($this->president, $draft);
-    app(ApproveYearEnd::class)(userWithRole(Role::Accountant), $draft);
+    app(ApproveYearEnd::class)(admin(), $draft);
 
     // Each attempt in its own savepoint, so the test's transaction survives the refusal.
     expect(fn () => DB::transaction(fn () => DB::table('year_ends')->where('id', $draft->id)->update(['dividend_pool_poisha' => 1])))->toThrow(QueryException::class)
@@ -191,7 +187,7 @@ it('keeps posted year-ends and dividend amounts fixed', function (): void {
         ->and(workflowRule(fn () => prepare($this->fy)))->toBe('accounting.errors.fiscal_year_closed');
 });
 
-it('runs the closing wizard and the two approvals from the screens', function (): void {
+it('runs the closing wizard and the approval from the screens', function (): void {
     Filament\Facades\Filament::setCurrentPanel('admin');
     lockAllButLast($this->fy);
     $this->actingAs($this->accountant);
@@ -205,16 +201,11 @@ it('runs the closing wizard and the two approvals from the screens', function ()
 
     $draft = YearEnd::query()->sole();
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
     Livewire\Livewire::test(ViewYearEnd::class, ['record' => $draft->getRouteKey()])
         ->callAction('approve', data: ['confirm_text' => 'wrong'])
         ->assertHasActionErrors(['confirm_text']);
 
-    Livewire\Livewire::test(ViewYearEnd::class, ['record' => $draft->getRouteKey()])
-        ->callAction('approve', data: ['confirm_text' => $this->fy->code])
-        ->assertHasNoActionErrors();
-
-    $this->actingAs(userWithRole(Role::Accountant));
     Livewire\Livewire::test(ViewYearEnd::class, ['record' => $draft->getRouteKey()])
         ->callAction('approve', data: ['confirm_text' => $this->fy->code])
         ->assertHasNoActionErrors();

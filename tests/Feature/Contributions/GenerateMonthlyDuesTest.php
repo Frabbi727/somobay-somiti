@@ -115,8 +115,7 @@ it('generates the totals the rate impact preview promised (P2.S2 acceptance)', f
     $preview = app(RateImpactPreviewer::class)->preview($plan);
 
     app(SubmitRatePlan::class)(User::query()->findOrFail($plan->created_by), $plan);
-    app(ApproveRatePlan::class)(userWithRole(Role::President), $plan->fresh());
-    app(ApproveRatePlan::class)(userWithRole(Role::Secretary), $plan->fresh());
+    app(ApproveRatePlan::class)(admin(), $plan->fresh());
 
     $november = ($this->generate)(YearMonth::of(2026, 11));
 

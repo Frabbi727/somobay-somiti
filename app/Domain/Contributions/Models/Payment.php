@@ -27,6 +27,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * Money received from a member (BR-12): recorded by a maker as pending, approved by a different
  * checker, then allocated and posted. Never deleted; mistakes are rejected, cancelled or reversed.
  *
+ * @property bool $self_decided
+ * @property bool $self_reversed
  * @property int $id
  * @property int $member_id
  * @property PaymentMethod $method
@@ -132,6 +134,8 @@ final class Payment extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
+            'self_reversed' => 'boolean',
             'method' => PaymentMethod::class,
             'amount_poisha' => MoneyCast::class,
             'received_on' => 'immutable_date',

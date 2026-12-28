@@ -14,11 +14,11 @@
 | Late fee | বিলম্ব ফি | Charge for paying late, if the rate plan has one |
 | Advance | অগ্রিম জমা | Money paid ahead; used automatically for future dues |
 | Paid through | পরিশোধিত (যে মাস পর্যন্ত) | The last month fully covered |
-| Rate plan | রেট প্ল্যান / হার পরিকল্পনা | The prices from a given month; needs president and secretary |
-| Maker / checker | এন্ট্রিদাতা / অনুমোদনকারী | The person who enters / the different person who approves |
+| Rate plan | রেট প্ল্যান / হার পরিকল্পনা | The prices from a given month; approved by the Admin |
+| Maker / checker | এন্ট্রিদাতা / অনুমোদনকারী | The person who enters / the person who approves, normally the Admin |
 | Awaiting approval | অনুমোদনের অপেক্ষায় | Entered, not yet checked; nothing in the books yet |
 | Approved | অনুমোদিত | Checked and recorded in the books |
-| Rejected | প্রত্যাখ্যাত | Turned down by the checker before approval, with a reason |
+| Rejected | প্রত্যাখ্যাত | Turned down by the Admin before approval, with a reason |
 | Withdrawn (cancelled by maker) | প্রত্যাহার করা | The person who entered it took it back before approval |
 | Reversed | রিভার্স করা | An approved entry undone by a mirror entry, with a reason; nothing is deleted |
 | Returned for correction | সংশোধনের জন্য ফেরত | A registration or rate plan sent back to be fixed and submitted again |
