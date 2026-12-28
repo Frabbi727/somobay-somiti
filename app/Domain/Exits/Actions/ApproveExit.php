@@ -26,6 +26,7 @@ use App\Domain\Members\Enums\MemberStatus;
 use App\Domain\Members\Models\Member;
 use App\Domain\Members\Services\ShareChanger;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Domain\YearEnd\Enums\DividendStatus;
 use App\Domain\YearEnd\Models\DividendLine;
@@ -118,6 +119,7 @@ final class ApproveExit
                 'net_poisha' => $net['net'],
                 'settlement_journal_entry_id' => $net['entry'],
                 'approved_by' => $actor->id,
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->requested_by),
                 'approved_at' => CarbonImmutable::now(),
             ]);
 

@@ -43,7 +43,7 @@ beforeEach(function (): void {
     app(OpenFiscalYear::class)($this->accountant, 2026);
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '1000000', '2026-07-01'));
 
-    $this->shop = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData([
+    $this->shop = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData([
         'type' => 'shop',
         'name' => 'Shop no. 12, New Market',
         'institution' => 'New Market',
@@ -67,7 +67,7 @@ function expectReturn(User $actor, Investment $investment, string $frequency, st
 
 function rent(object $test, string $on, string $taka = '5000'): void
 {
-    app(RecordInvestmentIncome::class)($test->accountant, $test->shop, Money::ofTaka($taka), Money::zero(), CarbonImmutable::parse($on), PaymentMethod::Bank);
+    app(RecordInvestmentIncome::class)(admin(), $test->shop, Money::ofTaka($taka), Money::zero(), CarbonImmutable::parse($on), PaymentMethod::Bank);
 }
 
 /**
@@ -134,14 +134,14 @@ it('ignores income whose voucher was reversed', function (): void {
     rent($this, '2026-08-10');
     rent($this, '2026-09-10');
     $entry = $this->shop->fresh()?->income()->latest('id')->firstOrFail()->journalEntry;
-    app(ReverseJournal::class)($this->president, $entry, 'Entered twice by mistake', null, onBehalfOfOwner: true);
+    app(ReverseJournal::class)(admin(), $entry, 'Entered twice by mistake', null, onBehalfOfOwner: true);
 
     expect(app(ExpectedReturns::class)->summary($this->shop->fresh(), CarbonImmutable::parse('2026-09-30'))['received']->poisha)->toBe(500000);
 });
 
 it('expects nothing after the investment is sold', function (): void {
     expectReturn($this->accountant, $this->shop, 'monthly', '5000', '2026-08-10');
-    app(CloseInvestment::class)($this->president, $this->shop, Money::ofTaka('1000000'), CarbonImmutable::parse('2026-09-15'), PaymentMethod::Bank);
+    app(CloseInvestment::class)(admin(), $this->shop, Money::ofTaka('1000000'), CarbonImmutable::parse('2026-09-15'), PaymentMethod::Bank);
 
     $summary = app(ExpectedReturns::class)->summary($this->shop->fresh(), CarbonImmutable::parse('2026-11-20'));
 

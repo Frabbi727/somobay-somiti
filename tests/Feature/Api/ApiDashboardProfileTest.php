@@ -34,7 +34,7 @@ beforeEach(function (): void {
 
 it('shows the member summary exactly as the portal computes it, with recent payments', function (): void {
     $payment = app(RecordPayment::class)(userWithRole(Role::Cashier), PaymentData::fromForm(['member_id' => $this->member->id, 'method' => 'cash', 'amount' => '3000', 'received_on' => '2026-07-15']));
-    app(ApprovePayment::class)(userWithRole(Role::Accountant), $payment);
+    app(ApprovePayment::class)(admin(), $payment);
     $summary = app(MemberPosition::class)->for($this->member);
 
     $this->withToken($this->token)->withHeader('Accept-Language', 'en')->getJson('/api/v1/dashboard/summary')

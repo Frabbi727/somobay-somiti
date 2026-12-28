@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Filament\Clusters\Settings\Resources\RatePlans\Support;
 
-use App\Domain\Settings\Actions\ApproveRatePlan;
 use App\Domain\Settings\Data\RatePlanData;
 use App\Domain\Settings\Enums\LateFeeMode;
 use App\Domain\Settings\Enums\RatePlanStatus;
 use App\Domain\Settings\Models\RatePlan;
-use App\Enums\Role;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Filament\Support\Display;
 
 /**
@@ -44,20 +43,13 @@ final class RatePlanPresenter
     }
 
     /**
-     * "Waiting for President, Secretary" while pending; empty otherwise.
+     * "Waiting for the Admin" while pending; empty otherwise.
      */
     public static function pendingRoles(RatePlan $plan): string
     {
-        if ($plan->status !== RatePlanStatus::PendingApproval) {
-            return '';
-        }
-
-        $approved = array_map(fn (Role $role): string => $role->value, $plan->approvedRoles());
-        $missing = array_filter(ApproveRatePlan::REQUIRED_ROLES, fn (Role $role): bool => ! in_array($role->value, $approved, true));
-
-        return __('rates.plan.pending_roles', [
-            'roles' => implode(', ', array_map(fn (Role $role): string => $role->getLabel(), $missing)),
-        ]);
+        return $plan->status === RatePlanStatus::PendingApproval
+            ? __('rates.plan.pending_roles', ['roles' => ApprovalAuthority::ADMIN->getLabel()])
+            : '';
     }
 
     /**

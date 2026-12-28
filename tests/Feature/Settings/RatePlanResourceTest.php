@@ -117,10 +117,10 @@ it('shows approved plans as view-only with duplicate as the way forward', functi
     $this->get(RatePlanResource::getUrl('edit', ['record' => $plan]))->assertForbidden();
 });
 
-it('approves with the plan code typed, needing both committee members', function (): void {
+it('approves with the plan code typed', function (): void {
     $plan = pendingPlan($this->accountant);
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(ViewRatePlan::class, ['record' => $plan->getRouteKey()])
         ->callAction('approve', data: ['confirm_text' => 'RP-2026-11'])
@@ -129,15 +129,6 @@ it('approves with the plan code typed, needing both committee members', function
     Livewire::test(ViewRatePlan::class, ['record' => $plan->getRouteKey()])
         ->callAction('approve', data: ['confirm_text' => 'RP-2026-11-v1', 'comment' => 'As decided in the meeting'])
         ->assertHasNoActionErrors()
-        ->assertNotified(__('rates.notifications.approval_recorded', ['code' => 'RP-2026-11-v1']));
-
-    Livewire::test(ViewRatePlan::class, ['record' => $plan->getRouteKey()])
-        ->assertActionHidden('approve');
-
-    $this->actingAs($this->secretary);
-
-    Livewire::test(ViewRatePlan::class, ['record' => $plan->getRouteKey()])
-        ->callAction('approve', data: ['confirm_text' => 'RP-2026-11-v1'])
         ->assertNotified(__('rates.notifications.approved', ['code' => 'RP-2026-11-v1', 'month' => 'November 2026']));
 
     expect($plan->fresh()?->status)->toBe(RatePlanStatus::Approved);
@@ -149,7 +140,7 @@ it('hides approval from the author and non-committee staff', function (Role $rol
 
     Livewire::test(ListRatePlans::class)
         ->assertActionHidden(TestAction::make('approve')->table($plan));
-})->with([Role::Accountant, Role::Auditor, Role::SuperAdmin]);
+})->with([Role::Accountant, Role::Auditor, Role::President]);
 
 it('keeps rate plans away from the cashier', function (): void {
     $this->actingAs(userWithRole(Role::Cashier));
@@ -159,7 +150,7 @@ it('keeps rate plans away from the cashier', function (): void {
 
 it('sends a plan back with a reason', function (): void {
     $plan = pendingPlan($this->accountant);
-    $this->actingAs($this->secretary);
+    $this->actingAs(admin());
 
     Livewire::test(ViewRatePlan::class, ['record' => $plan->getRouteKey()])
         ->callAction('reject', data: ['comment' => '', 'confirm_text' => $plan->code])
@@ -174,7 +165,7 @@ it('sends a plan back with a reason', function (): void {
 
 it('cancels an approved plan with the code and a reason', function (): void {
     $plan = approvedPlan('2026-07');
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(ListRatePlans::class)
         ->callAction(TestAction::make('cancel')->table($plan), data: ['reason' => 'Decision withdrawn', 'confirm_text' => 'RP-2026-07-v1'])
@@ -203,7 +194,7 @@ it('counts plans awaiting approval on the menu badge', function (): void {
 
 it('renders the rate timeline in Bangla', function (): void {
     approvedPlan('2026-07');
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
     app()->setLocale('bn');
 
     $this->get(RatePlanResource::getUrl('index'))

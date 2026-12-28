@@ -39,7 +39,7 @@ final class ExpenseInfolist
                     TextEntry::make('reference')->label(__('expenses.field.reference'))->placeholder('—'),
                     TextEntry::make('needs_president')
                         ->label(__('expenses.field.needs_president'))
-                        ->state(fn (Expense $record): string => __($record->needsPresident() ? 'common.yes' : 'common.no')),
+                        ->state(fn (Expense $record): string => __($record->needsAdmin() ? 'common.yes' : 'common.no')),
                     TextEntry::make('description')->label(__('expenses.field.description'))->columnSpanFull(),
                     TextEntry::make('attachment_path')
                         ->label(__('expenses.field.attachment'))

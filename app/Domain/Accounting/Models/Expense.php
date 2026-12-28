@@ -22,6 +22,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * Money spent by the somiti, charged to an expense account (5xxx) and paid from cash, bank or a
  * wallet. Maker-checker like payments; corrections are rejections, cancellations or reversals.
  *
+ * @property bool $self_decided
+ * @property bool $self_reversed
  * @property int $id
  * @property string $expense_no
  * @property int $account_id
@@ -100,7 +102,7 @@ final class Expense extends Model
     /**
      * Above the threshold only the president may approve (SOMITI_SPEC.md §1.3).
      */
-    public function needsPresident(): bool
+    public function needsAdmin(): bool
     {
         return $this->amount_poisha->isGreaterThanOrEqualTo(app(FinancialSettings::class)->expensePresidentThreshold());
     }
@@ -113,6 +115,8 @@ final class Expense extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
+            'self_reversed' => 'boolean',
             'paid_from' => PaymentMethod::class,
             'amount_poisha' => MoneyCast::class,
             'spent_on' => 'immutable_date',

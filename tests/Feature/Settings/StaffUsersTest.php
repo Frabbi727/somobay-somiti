@@ -155,15 +155,10 @@ it('does not offer Deactivate on your own account', function (): void {
     Livewire::test(EditUser::class, ['record' => userWithRole(Role::Cashier)->getRouteKey()])->assertActionVisible('deactivate');
 });
 
-it('never gives one account super admin together with a role that approves money', function (string $role): void {
-    expect(staffRuleKey(fn () => app(CreateStaffUser::class)($this->admin, staffData(['roles' => ['super_admin', $role]]))))
-        ->toBe('users.errors.super_admin_combined');
+it('lets a committee member also be the Admin', function (string $role): void {
+    $user = app(CreateStaffUser::class)($this->admin, staffData(['roles' => ['super_admin', $role]]));
 
-    $other = app(CreateStaffUser::class)($this->admin, staffData(['roles' => ['super_admin'], 'email' => 'second@somiti.test']));
-
-    expect(staffRuleKey(fn () => app(UpdateStaffUser::class)($this->admin, $other, staffData(['roles' => ['super_admin', $role], 'email' => 'second@somiti.test', 'password' => null]))))
-        ->toBe('users.errors.super_admin_combined')
-        ->and($other->fresh()?->getRoleNames()->all())->toBe(['super_admin']);
+    expect($user->getRoleNames()->sort()->values()->all())->toBe(collect(['super_admin', $role])->sort()->values()->all());
 })->with(['president', 'accountant', 'cashier']);
 
 it('still lets a super admin also be the auditor', function (): void {

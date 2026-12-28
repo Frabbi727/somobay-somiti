@@ -97,11 +97,10 @@ function requiredRule(Closure $callback): ?string
 it('refuses to approve a plan without a passed resolution when one is required', function (): void {
     $plan = pendingPlanFor($this->accountant);
 
-    expect(requiredRule(fn () => app(ApproveRatePlan::class)($this->president, $plan)))->toBe('governance.errors.resolution_required');
+    expect(requiredRule(fn () => app(ApproveRatePlan::class)(admin(), $plan)))->toBe('governance.errors.resolution_required');
 
     app(LinkRatePlanResolution::class)($this->accountant, $plan, committeeResolution());
-    app(ApproveRatePlan::class)($this->president, $plan);
-    app(ApproveRatePlan::class)($this->secretary, $plan);
+    app(ApproveRatePlan::class)(admin(), $plan);
 
     expect($plan->fresh()?->status)->toBe(RatePlanStatus::Approved);
 });
@@ -110,8 +109,7 @@ it('approves without a resolution when none is configured', function (): void {
     config(['somiti.require_resolution_for' => []]);
     $plan = pendingPlanFor($this->accountant);
 
-    app(ApproveRatePlan::class)($this->president, $plan);
-    app(ApproveRatePlan::class)($this->secretary, $plan);
+    app(ApproveRatePlan::class)(admin(), $plan);
 
     expect($plan->fresh()?->status)->toBe(RatePlanStatus::Approved);
 });
@@ -132,9 +130,8 @@ it('only links a passed rate-plan resolution, once', function (): void {
 
 it('freezes the link once the plan is approved', function (): void {
     $plan = pendingPlanFor($this->accountant);
-    app(LinkRatePlanResolution::class)($this->accountant, $plan, committeeResolution());
-    app(ApproveRatePlan::class)($this->president, $plan);
-    app(ApproveRatePlan::class)($this->secretary, $plan);
+    app(LinkRatePlanResolution::class)(admin(), $plan, committeeResolution());
+    app(ApproveRatePlan::class)(admin(), $plan);
 
     expect(fn () => app(LinkRatePlanResolution::class)($this->accountant, $plan, committeeResolution()))->toThrow(AuthorizationException::class)
         ->and(fn () => DB::table('rate_plans')->where('id', $plan->id)->update(['resolution_id' => null]))->toThrow(QueryException::class);
@@ -179,7 +176,7 @@ it('lets one resolution back only one live investment', function (): void {
         ->toThrow(QueryException::class);
 
     // A rejected investment releases its resolution.
-    app(RejectInvestment::class)($this->president, $first, 'Committee changed its mind');
+    app(RejectInvestment::class)(admin(), $first, 'Committee changed its mind');
 
     expect(app(RecordInvestment::class)($this->accountant, resolvedInvestment($resolution->id))->resolution_id)->toBe($resolution->id);
 });
@@ -189,11 +186,11 @@ it('releases the resolution of a reversed investment so it can be entered again'
     app(OpenFiscalYear::class)($this->accountant, 2026);
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '100000', '2026-07-01'));
     $resolution = committeeResolution('investment');
-    $investment = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, resolvedInvestment($resolution->id)));
+    $investment = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, resolvedInvestment($resolution->id)));
 
     expect(requiredRule(fn () => app(RecordInvestment::class)($this->accountant, resolvedInvestment($resolution->id))))->toBe('governance.errors.resolution_in_use');
 
-    app(ReverseInvestment::class)($this->accountant, $investment, 'Entered against the wrong bank');
+    app(ReverseInvestment::class)(admin(), $investment, 'Entered against the wrong bank');
 
     expect(app(RecordInvestment::class)($this->accountant, resolvedInvestment($resolution->id))->resolution_id)->toBe($resolution->id);
 });
@@ -203,7 +200,7 @@ it('gives each added investment amount its own resolution', function (): void {
     app(OpenFiscalYear::class)($this->accountant, 2026);
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '200000', '2026-07-01'));
     $first = committeeResolution('investment');
-    $investment = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, resolvedInvestment($first->id)));
+    $investment = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, resolvedInvestment($first->id)));
     $topUp = fn (int $resolutionId) => app(RecordInvestmentTopUp::class)($this->accountant, $investment, InvestmentTopUpData::fromForm([
         'amount' => Money::ofTaka('10000'), 'funded_from' => 'bank', 'invested_on' => '2026-09-05', 'resolution_id' => $resolutionId,
     ]));
@@ -222,8 +219,8 @@ it('gives each added investment amount its own resolution', function (): void {
     expect(fn () => DB::transaction(fn () => DB::table('investment_top_ups')->insert([...$copy, 'idempotency_key' => (string) Str::uuid()])))
         ->toThrow(QueryException::class);
 
-    app(ApproveInvestmentTopUp::class)($this->president, $added);
-    app(ReverseInvestmentTopUp::class)($this->accountant, $added->fresh() ?? $added, 'Paid from the wrong account');
+    app(ApproveInvestmentTopUp::class)(admin(), $added);
+    app(ReverseInvestmentTopUp::class)(admin(), $added->fresh() ?? $added, 'Paid from the wrong account');
 
     expect($topUp($second->id)->resolution_id)->toBe($second->id);
 });

@@ -11,6 +11,7 @@ use App\Domain\Contributions\Models\AdvanceLedgerEntry;
 use App\Domain\Contributions\Services\AdvanceLedger;
 use App\Domain\Members\Enums\MemberStatus;
 use App\Domain\Members\Models\Member;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +50,7 @@ final class ReverseAdvanceRefund
                 throw DomainRuleViolation::because('payments.errors.refund_not_reversible');
             }
 
-            if ($locked->created_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->created_by)) {
                 throw DomainRuleViolation::because('payments.errors.reverse_own_refund');
             }
 
@@ -67,6 +68,10 @@ final class ReverseAdvanceRefund
                 'reverses_entry_id' => $locked->id,
                 'created_by' => $actor->id,
             ]);
+
+            activity('payments')->performedOn($entry)->causedBy($actor)->event('refund_reversed')
+                ->withProperties(['reason' => trim($reason), 'self_reversed' => ApprovalAuthority::isOwn($actor, $locked->created_by)])
+                ->log('refund_reversed');
 
             // The money is back in the advance: settle any open dues with it straight away.
             ($this->applyAdvance)([$member->id]);

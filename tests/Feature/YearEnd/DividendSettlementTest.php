@@ -48,9 +48,8 @@ beforeEach(function (): void {
         app(LockPeriod::class)($this->accountant, $period);
     }
 
-    $this->yearEnd = app(PrepareYearEnd::class)($this->accountant, $fy, AppropriationRates::defaults());
-    app(ApproveYearEnd::class)($this->president, $this->yearEnd);
-    app(ApproveYearEnd::class)(userWithRole(Role::Accountant), $this->yearEnd);
+    $this->yearEnd = app(PrepareYearEnd::class)(admin(), $fy, AppropriationRates::defaults());
+    app(ApproveYearEnd::class)(admin(), $this->yearEnd);
 
     $this->rahimLine = DividendLine::query()->where('member_id', $this->rahim->id)->sole();
     $this->karimLine = DividendLine::query()->where('member_id', $this->karim->id)->sole();
@@ -73,7 +72,7 @@ function settleRule(Closure $callback): ?string
 
 it('pays a dividend out in cash by payment voucher', function (): void {
     $before = glBalance('1101');
-    $line = app(SettleDividend::class)($this->accountant, $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Cash);
+    $line = app(SettleDividend::class)(admin(), $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Cash);
 
     expect($line->status)->toBe(DividendStatus::Paid)
         ->and($line->settlementEntry?->voucher_no)->toStartWith('PV-2027-28-')
@@ -84,7 +83,7 @@ it('pays a dividend out in cash by payment voucher', function (): void {
 });
 
 it('credits a dividend to the member’s savings', function (): void {
-    app(SettleDividend::class)($this->accountant, $this->karimLine, DividendSettlement::Savings);
+    app(SettleDividend::class)(admin(), $this->karimLine, DividendSettlement::Savings);
 
     expect($this->karimLine->fresh()?->status)->toBe(DividendStatus::Credited)
         ->and(glBalance('2101'))->toBe($this->karimLine->amount_poisha->poisha);
@@ -93,21 +92,21 @@ it('credits a dividend to the member’s savings', function (): void {
 });
 
 it('settles each dividend only once', function (): void {
-    app(SettleDividend::class)($this->accountant, $this->karimLine, DividendSettlement::Savings);
+    app(SettleDividend::class)(admin(), $this->karimLine, DividendSettlement::Savings);
 
-    expect(settleRule(fn () => app(SettleDividend::class)($this->accountant, $this->karimLine->fresh(), DividendSettlement::Payout, PaymentMethod::Cash)))
+    expect(settleRule(fn () => app(SettleDividend::class)(admin(), $this->karimLine->fresh(), DividendSettlement::Payout, PaymentMethod::Cash)))
         ->toBe('year_end.errors.already_settled');
 });
 
 it('refuses a payout the paying account cannot cover', function (): void {
-    expect(settleRule(fn () => app(SettleDividend::class)($this->accountant, $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Bkash)))
+    expect(settleRule(fn () => app(SettleDividend::class)(admin(), $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Bkash)))
         ->toBe('accounting.errors.insufficient_funds');
 });
 
 it('credits all unpaid dividends to savings in one go', function (): void {
-    app(SettleDividend::class)($this->accountant, $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Cash);
+    app(SettleDividend::class)(admin(), $this->rahimLine, DividendSettlement::Payout, PaymentMethod::Cash);
 
-    expect(app(CreditDividendsToSavings::class)($this->accountant, $this->yearEnd))->toBe(['credited' => 1, 'failed' => 0])
+    expect(app(CreditDividendsToSavings::class)(admin(), $this->yearEnd))->toBe(['credited' => 1, 'failed' => 0])
         ->and(glBalance('2201'))->toBe(0);
 
     assertBooksTieOut();
@@ -115,7 +114,7 @@ it('credits all unpaid dividends to savings in one go', function (): void {
 
 it('settles from the year-end screen and prints the dividend register', function (): void {
     Filament::setCurrentPanel('admin');
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(DividendLinesRelationManager::class, ['ownerRecord' => $this->yearEnd->fresh(), 'pageClass' => ViewYearEnd::class])
         ->callAction(TestAction::make('settle')->table($this->rahimLine), data: ['how' => 'savings', 'confirm_text' => $this->rahim->member_no])

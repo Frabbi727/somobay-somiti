@@ -12,6 +12,7 @@ use App\Domain\Settings\Actions\SubmitRatePlan;
 use App\Domain\Settings\Actions\UpdateRatePlan;
 use App\Domain\Settings\Contracts\GeneratedMonths;
 use App\Domain\Settings\Contracts\RatePlanUsage;
+use App\Domain\Settings\Enums\ApprovalDecision;
 use App\Domain\Settings\Enums\LateFeeBase;
 use App\Domain\Settings\Enums\LateFeeMode;
 use App\Domain\Settings\Enums\RatePlanStatus;
@@ -20,6 +21,7 @@ use App\Domain\Settings\Models\RatePlan;
 use App\Domain\Settings\Services\RateResolver;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Domain\Shared\Exceptions\ImmutableRecord;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Support\Money\Money;
 use App\Support\Time\YearMonth;
@@ -89,64 +91,72 @@ it('stores a percentage late fee in basis points with an optional cap', function
         ->and($plan->late_fee_fixed_poisha)->toBeNull();
 });
 
-it('needs both the president and the secretary to approve', function (): void {
+it('is approved by the one approval of the Admin', function (): void {
     $plan = app(DraftRatePlan::class)($this->accountant, ratePlanData('2026-07'));
     app(SubmitRatePlan::class)($this->accountant, $plan);
 
-    app(ApproveRatePlan::class)($this->president, $plan);
-    expect($plan->fresh()?->status)->toBe(RatePlanStatus::PendingApproval);
-
-    app(ApproveRatePlan::class)($this->secretary, $plan);
+    app(ApproveRatePlan::class)(admin(), $plan);
     $plan->refresh();
 
     expect($plan->status)->toBe(RatePlanStatus::Approved)
         ->and($plan->approved_at)->not->toBeNull()
-        ->and(array_map(fn (Role $role): string => $role->value, $plan->approvedRoles()))->toEqualCanonicalizing(['president', 'secretary']);
+        ->and($plan->approvals()->sole()->role)->toBe(Role::SuperAdmin);
 });
 
-it('does not count two approvals from the same role', function (): void {
+it('is approved only by the Admin, or someone allowed who did not draft it', function (): void {
     $plan = app(DraftRatePlan::class)($this->accountant, ratePlanData('2026-07'));
     app(SubmitRatePlan::class)($this->accountant, $plan);
 
-    app(ApproveRatePlan::class)($this->president, $plan);
-    app(ApproveRatePlan::class)(userWithRole(Role::President), $plan);
+    expect(fn () => app(ApproveRatePlan::class)($this->president, $plan))->toThrow(AuthorizationException::class);
 
-    expect($plan->fresh()?->status)->toBe(RatePlanStatus::PendingApproval);
+    allow(Role::Accountant, Permission::RatePlansApprove);
+    allow(Role::President, Permission::RatePlansApprove);
+
+    expect(fn () => app(ApproveRatePlan::class)($this->accountant->fresh(), $plan))->toThrow(AuthorizationException::class)
+        ->and(app(ApproveRatePlan::class)($this->president->fresh(), $plan)->status)->toBe(RatePlanStatus::Approved);
 });
 
-it('keeps the author, repeat voters and other roles from approving', function (Closure $approver): void {
+it('keeps the author and other roles from approving', function (Closure $approver): void {
     $plan = app(DraftRatePlan::class)($this->secretary, ratePlanData('2026-07'));
     app(SubmitRatePlan::class)($this->secretary, $plan);
-    app(ApproveRatePlan::class)($this->president, $plan);
 
     app(ApproveRatePlan::class)($approver($this), $plan->fresh());
 })->throws(AuthorizationException::class)->with([
     'author' => [fn ($test) => $test->secretary],
-    'same president twice' => [fn ($test) => $test->president],
+    'president' => [fn ($test) => $test->president],
     'cashier' => [fn () => userWithRole(Role::Cashier)],
     'accountant' => [fn () => userWithRole(Role::Accountant)],
 ]);
 
-it('sends a rejected plan back to draft and ignores earlier approvals on resubmission', function (): void {
+it('sends a rejected plan back to draft, and approves it once corrected', function (): void {
     $plan = app(DraftRatePlan::class)($this->accountant, ratePlanData('2026-07'));
     app(SubmitRatePlan::class)($this->accountant, $plan);
-    app(ApproveRatePlan::class)($this->president, $plan);
-    app(RejectRatePlan::class)($this->secretary, $plan, 'Deposit should be 550');
+    app(RejectRatePlan::class)(admin(), $plan, 'Deposit should be 550');
 
     expect($plan->fresh()?->status)->toBe(RatePlanStatus::Draft);
 
     $plan = app(UpdateRatePlan::class)($this->accountant, $plan->fresh(), ratePlanData('2026-07', '550'));
     app(SubmitRatePlan::class)($this->accountant, $plan);
-    app(ApproveRatePlan::class)($this->secretary, $plan->fresh());
+    app(ApproveRatePlan::class)(admin(), $plan->fresh());
 
     expect($plan->fresh()?->submission_no)->toBe(2)
-        ->and($plan->fresh()?->status)->toBe(RatePlanStatus::PendingApproval);
-
-    app(ApproveRatePlan::class)($this->president, $plan->fresh());
-
-    expect($plan->fresh()?->status)->toBe(RatePlanStatus::Approved)
-        ->and($plan->approvals()->count())->toBe(4);
+        ->and($plan->fresh()?->status)->toBe(RatePlanStatus::Approved)
+        ->and($plan->approvals()->count())->toBe(2);
 });
+
+it('finishes a plan that already had one of the two old approvals', function (ApprovalDecision $decision): void {
+    $plan = app(DraftRatePlan::class)($this->accountant, ratePlanData('2026-07'));
+    app(SubmitRatePlan::class)($this->accountant, $plan);
+    $this->president->assignRole(Role::SuperAdmin->value); // the president becomes the Admin
+    $plan->approvals()->create(['submission_no' => 1, 'user_id' => $this->president->id, 'role' => Role::President, 'decision' => ApprovalDecision::Approve]);
+
+    $decision === ApprovalDecision::Approve
+        ? app(ApproveRatePlan::class)($this->president->fresh(), $plan)
+        : app(RejectRatePlan::class)($this->president->fresh(), $plan, 'Deposit should be 550');
+
+    expect($plan->fresh()?->status)->toBe($decision === ApprovalDecision::Approve ? RatePlanStatus::Approved : RatePlanStatus::Draft)
+        ->and($plan->approvals()->where('role', Role::President)->count())->toBe(1);
+})->with([ApprovalDecision::Approve, ApprovalDecision::Reject]);
 
 it('never lets an approved plan change', function (): void {
     $plan = approvedPlan('2026-07');
@@ -190,7 +200,7 @@ it('resolves the plan for each month', function (string $month, ?string $expecte
     approvedPlan('2027-01', '600');
     app(DraftRatePlan::class)($this->accountant, ratePlanData('2027-03', '700'));
     $cancelled = approvedPlan('2027-05', '800');
-    app(CancelRatePlan::class)($this->president, $cancelled, 'Committee withdrew it');
+    app(CancelRatePlan::class)(admin(), $cancelled, 'Committee withdrew it');
 
     $resolve = fn () => app(RateResolver::class)->for(YearMonth::parse($month));
 
@@ -246,7 +256,7 @@ it('cancels an approved plan only while no due uses it (BR-6)', function (): voi
         }
     });
 
-    expect(ruleKey(fn () => app(CancelRatePlan::class)($this->president, $plan, 'Wrong amount')))->toBe('rates.errors.month_in_use')
+    expect(ruleKey(fn () => app(CancelRatePlan::class)(admin(), $plan, 'Wrong amount')))->toBe('rates.errors.month_in_use')
         ->and(ruleKey(fn () => approvedPlan('2026-07', '520')))->toBe('rates.errors.month_in_use')
         ->and($plan->fresh()?->status)->toBe(RatePlanStatus::Approved);
 });
@@ -257,7 +267,7 @@ it('cancels with a reason and lets only the president do it', function (): void 
     expect(fn () => app(CancelRatePlan::class)($this->secretary, $plan, 'Not allowed'))->toThrow(AuthorizationException::class)
         ->and(ruleKey(fn () => app(CancelRatePlan::class)($this->president, $plan, 'no')))->toBe('rates.errors.comment_required');
 
-    $cancelled = app(CancelRatePlan::class)($this->president, $plan, 'AGM reversed the decision');
+    $cancelled = app(CancelRatePlan::class)(admin(), $plan, 'AGM reversed the decision');
 
     expect($cancelled->status)->toBe(RatePlanStatus::Cancelled)
         ->and($cancelled->cancelled_reason)->toBe('AGM reversed the decision')
@@ -285,7 +295,7 @@ it('deletes a never-submitted draft but not a submitted one', function (): void 
 
     $plan = app(DraftRatePlan::class)($this->accountant, ratePlanData('2026-08'));
     app(SubmitRatePlan::class)($this->accountant, $plan);
-    app(RejectRatePlan::class)($this->president, $plan, 'Needs late fee');
+    app(RejectRatePlan::class)(admin(), $plan, 'Needs late fee');
 
     expect(fn () => app(DeleteRatePlan::class)($this->accountant, $plan->fresh()))->toThrow(AuthorizationException::class);
 });

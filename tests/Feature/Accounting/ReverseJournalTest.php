@@ -55,7 +55,7 @@ function netByAccount(): array
 }
 
 it('posts a mirror-image JV that nets every account to zero', function (): void {
-    $reversal = ($this->reverse)($this->accountant, $this->original, 'Wrong member', CarbonImmutable::parse('2026-08-02'));
+    $reversal = ($this->reverse)(admin(), $this->original, 'Wrong member', CarbonImmutable::parse('2026-08-02'));
 
     expect($reversal->voucher_no)->toBe('JV-2026-27-000001')
         ->and($reversal->reverses_id)->toBe($this->original->id)
@@ -73,48 +73,48 @@ it('posts a mirror-image JV that nets every account to zero', function (): void 
 });
 
 it('records the reversal and its reason in the activity log', function (): void {
-    ($this->reverse)($this->accountant, $this->original, 'Duplicate entry');
+    ($this->reverse)(admin(), $this->original, 'Duplicate entry');
 
     $activity = Activity::query()->where('event', 'reversed')->sole();
 
     expect($activity->subject_id)->toBe($this->original->id)
-        ->and($activity->causer_id)->toBe($this->accountant->id)
+        ->and($activity->causer_id)->toBe(admin()->id)
         ->and($activity->properties['reason'])->toBe('Duplicate entry');
 });
 
 it('reverses into the current open month even when the original month is locked', function (): void {
-    app(LockPeriod::class)($this->accountant, $this->fiscalYear->periods()->firstOrFail());
+    app(LockPeriod::class)(admin(), $this->fiscalYear->periods()->firstOrFail());
 
-    $reversal = ($this->reverse)($this->accountant, $this->original, 'Late correction', CarbonImmutable::parse('2026-08-05'));
+    $reversal = ($this->reverse)(admin(), $this->original, 'Late correction', CarbonImmutable::parse('2026-08-05'));
 
     expect((string) $reversal->period->month)->toBe('2026-08');
 });
 
 it('can reverse postings to an account deactivated since', function (): void {
-    app(SetAccountActive::class)($this->accountant, account('4111'), false);
+    app(SetAccountActive::class)(admin(), account('4111'), false);
 
-    expect(($this->reverse)($this->accountant, $this->original, 'Service charge waived', CarbonImmutable::parse('2026-07-20'))->lines)->toHaveCount(3);
+    expect(($this->reverse)(admin(), $this->original, 'Service charge waived', CarbonImmutable::parse('2026-07-20'))->lines)->toHaveCount(3);
 });
 
 it('refuses to reverse twice, to reverse a reversal, or without a reason', function (): void {
-    $reversal = ($this->reverse)($this->accountant, $this->original, 'First time', CarbonImmutable::parse('2026-07-20'));
+    $reversal = ($this->reverse)(admin(), $this->original, 'First time', CarbonImmutable::parse('2026-07-20'));
 
-    expect(fn () => ($this->reverse)($this->accountant, $this->original->fresh(), 'Again please'))->toThrow(AuthorizationException::class)
-        ->and(fn () => ($this->reverse)($this->accountant, $reversal, 'Undo the undo'))->toThrow(AuthorizationException::class);
+    expect(fn () => ($this->reverse)(admin(), $this->original->fresh(), 'Again please'))->toThrow(AuthorizationException::class)
+        ->and(fn () => ($this->reverse)(admin(), $reversal, 'Undo the undo'))->toThrow(AuthorizationException::class);
 });
 
 it('requires a meaningful reason', function (): void {
-    ($this->reverse)($this->accountant, $this->original, ' ok ');
+    ($this->reverse)(admin(), $this->original, ' ok ');
 })->throws(DomainRuleViolation::class);
 
 it('rejects a second reversal even when the policy check is bypassed', function (): void {
-    ($this->reverse)($this->accountant, $this->original, 'First time', CarbonImmutable::parse('2026-07-20'));
+    ($this->reverse)(admin(), $this->original, 'First time', CarbonImmutable::parse('2026-07-20'));
 
     Gate::before(fn (): bool => true);
 
-    ($this->reverse)($this->accountant, $this->original->fresh(), 'Second time', CarbonImmutable::parse('2026-07-21'));
+    ($this->reverse)(admin(), $this->original->fresh(), 'Second time', CarbonImmutable::parse('2026-07-21'));
 })->throws(DomainRuleViolation::class);
 
-it('lets only accountants and the president reverse', function (Role $role): void {
+it('lets only the Admin reverse unless someone is allowed to', function (Role $role): void {
     ($this->reverse)(userWithRole($role), $this->original, 'Not allowed');
-})->throws(AuthorizationException::class)->with([Role::Cashier, Role::SuperAdmin, Role::Auditor, Role::Secretary]);
+})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Accountant, Role::President, Role::Auditor, Role::Secretary]);

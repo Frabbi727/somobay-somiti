@@ -12,14 +12,15 @@ use App\Domain\Accounting\Models\JournalDraft;
 use App\Domain\Accounting\Models\JournalEntry;
 use App\Domain\Accounting\Services\Reconciliation;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Turns a draft into a numbered, immutable journal entry. A second person posts it: never whoever
- * prepared or last edited the draft (backed by the journal_drafts_poster_differs trigger).
+ * Turns a draft into a numbered, immutable journal entry. The Admin posts it, or someone they
+ * allowed who neither prepared nor last edited the draft (backed by the journal_drafts_poster_differs trigger).
  */
 final class PostJournalDraft
 {
@@ -38,7 +39,7 @@ final class PostJournalDraft
                 throw DomainRuleViolation::because('journal.errors.draft_posted', ['id' => $locked->id]);
             }
 
-            if ($locked->isAuthoredBy($actor)) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->created_by, $locked->updated_by)) {
                 throw DomainRuleViolation::because('journal.errors.post_own_draft');
             }
 
@@ -62,6 +63,7 @@ final class PostJournalDraft
             ));
 
             $locked->journal_entry_id = $entry->id;
+            $locked->self_decided = ApprovalAuthority::isOwn($actor, $locked->created_by, $locked->updated_by);
             $locked->save();
 
             $this->notifier->outcome($locked, 'posted', [$locked->created_by, $locked->updated_by]);

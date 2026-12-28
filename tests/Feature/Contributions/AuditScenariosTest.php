@@ -84,7 +84,7 @@ it('S2 late joiner: joining in Nov with back-dues bills Jul–Oct at ৳500 each
 
     travelTo('2026-10-20');
     $late = app(CreateMember::class)(
-        userWithRole(Role::Secretary),
+        admin(),
         memberData(['mobile' => '01700000003']),
         1,
         YearMonth::parse('2026-11'),
@@ -151,7 +151,7 @@ it('S9 reversal: reversing a ৳1,000 payment reopens Jul+Aug and books tie out'
     $p = receivePayment($member, '1000');
     expect(auditOutstanding($member))->toBe(0);
 
-    app(ReversePayment::class)(userWithRole(Role::President), $p, 'Wrong member');
+    app(ReversePayment::class)(admin(), $p, 'Wrong member');
     expect(auditOutstanding($member))->toBe(100000)->and(auditPaidThrough($member))->toBeNull();
     assertBooksTieOut();
 });
@@ -163,7 +163,7 @@ it('S10 duplicate cash entry: a second same-day ৳500 needs a reason, so it can
         'member_id' => $member->id, 'method' => 'cash', 'amount' => Money::ofTaka('500'),
         'received_on' => '2026-07-01', 'trx_id' => null, 'duplicate_reason' => $reason,
     ]);
-    app(ApprovePayment::class)(userWithRole(Role::Accountant), app(RecordPayment::class)(userWithRole(Role::Cashier), $data()));
+    app(ApprovePayment::class)(admin(), app(RecordPayment::class)(userWithRole(Role::Cashier), $data()));
 
     expect(fn () => app(RecordPayment::class)(userWithRole(Role::Cashier), $data()))->toThrow(DomainRuleViolation::class)
         ->and(Payment::query()->where('member_id', $member->id)->count())->toBe(1)
@@ -181,11 +181,11 @@ it('S14 advance-refund reversal while dues are open pays the dues from the retur
     $member = onboard(1, '2026-07');
     generateMonth('2026-07');
     receivePayment($member, '1500'); // ৳1,000 advance
-    $refund = app(RefundAdvance::class)(userWithRole(Role::Accountant), $member, Money::ofTaka('1000'), PaymentMethod::Cash, 'Asked');
+    $refund = app(RefundAdvance::class)(admin(), $member, Money::ofTaka('1000'), PaymentMethod::Cash, 'Asked');
     generateMonth('2026-08'); // ৳500 open, no advance
     expect(auditOutstanding($member))->toBe(50000);
 
-    app(ReverseAdvanceRefund::class)(userWithRole(Role::President), $refund, 'Mistake');
+    app(ReverseAdvanceRefund::class)(admin(), $refund, 'Mistake');
 
     // The ৳1,000 is back in the advance and pays August at once: no advance next to unpaid dues.
     expect(auditOutstanding($member))->toBe(0)->and(auditAdvance($member))->toBe(50000);
@@ -217,7 +217,7 @@ it('S9b reversal with advance from another payment: the reopened month is paid f
     receivePayment($member, '1000');           // ৳1,000 advance
     expect(auditAdvance($member))->toBe(100000);
 
-    app(ReversePayment::class)(userWithRole(Role::President), $first, 'Wrong member');
+    app(ReversePayment::class)(admin(), $first, 'Wrong member');
 
     expect(auditOutstanding($member))->toBe(0)
         ->and(auditAdvance($member))->toBe(50000)

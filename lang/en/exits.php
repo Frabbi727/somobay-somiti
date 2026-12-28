@@ -76,7 +76,7 @@ return [
     ],
     'errors' => [
         'nothing_to_reverse' => 'Exit :number has no payout to reverse.',
-        'reverse_own_payout' => 'You recorded this payout, so someone else must reverse it.',
+        'reverse_own_payout' => 'You recorded this payout, so the Admin or someone else who may reverse it must do it.',
         'shares_after_exit' => 'This member has a share change planned for after :month. An exit ends all shares, so check the member’s share history first, then approve again.',
         'fee_negative' => 'The exit fee cannot be negative.',
         'future_month' => 'The exit month cannot be in the future.',

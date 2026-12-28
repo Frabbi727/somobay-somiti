@@ -49,6 +49,7 @@ beforeEach(function (): void {
     ]);
     $this->accountant = userWithRole(Role::Accountant);
     $this->president = userWithRole(Role::President);
+    admin();
 });
 
 /**
@@ -80,7 +81,7 @@ it('starts from the config values and applies a change only once someone else ap
     $expense = new Expense(['amount_poisha' => Money::ofTaka('8000')]);
 
     expect($settings->expensePresidentThreshold()->poisha)->toBe(1_000_000)
-        ->and($expense->needsPresident())->toBeFalse();
+        ->and($expense->needsAdmin())->toBeFalse();
 
     $version = proposeSettings($this->accountant, [
         'expense_president_threshold' => '5000',
@@ -90,12 +91,12 @@ it('starts from the config values and applies a change only once someone else ap
 
     expect($version->status)->toBe(FinancialSettingsStatus::Pending)
         ->and($settings->current()->expensePresidentThreshold->poisha)->toBe(1_000_000)
-        ->and($this->president->fresh()?->notifications()->count())->toBe(1);
+        ->and(admin()->notifications()->count())->toBe(1);
 
-    app(ApproveFinancialSettings::class)($this->president, $version);
+    app(ApproveFinancialSettings::class)(admin(), $version);
 
     expect($settings->expensePresidentThreshold()->poisha)->toBe(500_000)
-        ->and($expense->needsPresident())->toBeTrue()
+        ->and($expense->needsAdmin())->toBeTrue()
         ->and(app(Quorum::class)->required(MeetingType::Committee, 10))->toBe(6)
         ->and(ResolutionSubject::Investment->isRequired())->toBeTrue()
         ->and(ResolutionSubject::RatePlan->isRequired())->toBeFalse()
@@ -107,11 +108,11 @@ it('keeps maker and checker apart', function (): void {
     $version = proposeSettings($this->accountant, ['approval_reminder_days' => '5']);
 
     expect(fn () => app(ApproveFinancialSettings::class)($this->accountant, $version))->toThrow(AuthorizationException::class)
-        ->and(fn () => app(ApproveFinancialSettings::class)(userWithRole(Role::SuperAdmin), $version))->toThrow(AuthorizationException::class)
+        ->and(fn () => app(ApproveFinancialSettings::class)($this->president, $version))->toThrow(AuthorizationException::class)
         ->and(fn () => proposeSettings(userWithRole(Role::Cashier), ['approval_reminder_days' => '6']))->toThrow(AuthorizationException::class)
         ->and(fn () => DB::transaction(fn () => DB::table('financial_settings_versions')->where('id', $version->id)->update(['status' => 'approved', 'decided_by' => $this->accountant->id, 'decided_at' => now()])))->toThrow(QueryException::class);
 
-    app(ApproveFinancialSettings::class)(userWithRole(Role::Secretary), $version);
+    app(ApproveFinancialSettings::class)(admin(), $version);
 
     expect(app(FinancialSettings::class)->approvalReminderDays())->toBe(5);
 });
@@ -135,7 +136,7 @@ it('changes nothing when rejected or withdrawn, and decides a proposal only once
 
     expect(settingsRule(fn () => app(RejectFinancialSettings::class)($this->president, $first, 'no')))->toBe('financial_settings.errors.reason_required');
 
-    app(RejectFinancialSettings::class)($this->president, $first, 'Keep three days');
+    app(RejectFinancialSettings::class)(admin(), $first, 'Keep three days');
 
     expect(settingsRule(fn () => app(ApproveFinancialSettings::class)($this->president, $first)))->toBe('financial_settings.errors.not_pending');
 
@@ -151,7 +152,7 @@ it('changes nothing when rejected or withdrawn, and decides a proposal only once
 
 it('never edits or deletes a decided version, and allows one waiting proposal', function (): void {
     $version = proposeSettings($this->accountant, ['approval_reminder_days' => '5']);
-    app(ApproveFinancialSettings::class)($this->president, $version);
+    app(ApproveFinancialSettings::class)(admin(), $version);
 
     expect(fn () => DB::transaction(fn () => DB::table('financial_settings_versions')->where('id', $version->id)->update(['reason' => 'changed later'])))->toThrow(QueryException::class)
         ->and(fn () => DB::transaction(fn () => DB::table('financial_settings_versions')->where('id', $version->id)->delete()))->toThrow(QueryException::class);
@@ -182,7 +183,7 @@ it('feeds the year-end defaults, and freezes year-end choices while a year-end w
     onboard(1, '2026-07');
     app(PostJournal::class)($this->accountant, simpleEntry('1101', '4111', '12000', '2026-12-15'));
 
-    app(ApproveFinancialSettings::class)($this->president, proposeSettings($this->accountant, ['reserve' => '20']));
+    app(ApproveFinancialSettings::class)(admin(), proposeSettings($this->accountant, ['reserve' => '20']));
 
     expect(AppropriationRates::defaults()->reserve->value)->toBe(2000);
 
@@ -196,10 +197,10 @@ it('feeds the year-end defaults, and freezes year-end choices while a year-end w
 
     $yearEnd = proposeSettings($this->accountant, ['statutory_base' => 'after_loss_offset']);
 
-    expect(settingsRule(fn () => app(ApproveFinancialSettings::class)($this->president, $yearEnd)))->toBe('financial_settings.errors.year_end_in_progress');
+    expect(settingsRule(fn () => app(ApproveFinancialSettings::class)(admin(), $yearEnd)))->toBe('financial_settings.errors.year_end_in_progress');
 
     app(CancelFinancialSettings::class)($this->accountant, $yearEnd);
-    app(ApproveFinancialSettings::class)($this->president, proposeSettings($this->accountant, ['approval_reminder_days' => '4']));
+    app(ApproveFinancialSettings::class)(admin(), proposeSettings($this->accountant, ['approval_reminder_days' => '4']));
 
     expect(app(FinancialSettings::class)->approvalReminderDays())->toBe(4);
     CarbonImmutable::setTestNow();
@@ -210,7 +211,7 @@ it('shows the changes in the approve dialog as plain text, escaped only once', f
     app()->setLocale('en');
     $version = proposeSettings($this->accountant, ['back_dues_enabled' => true]);
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     // The label "Bill new members from the society's start month" has an apostrophe.
     Livewire::test(FinancialSettingsPage::class)
@@ -232,7 +233,7 @@ it('is proposed and approved from the settings page', function (): void {
 
     $version = FinancialSettingsVersion::query()->sole();
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(FinancialSettingsPage::class)
         ->assertCanSeeTableRecords([$version])

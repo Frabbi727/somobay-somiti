@@ -89,7 +89,7 @@ it('posts members, shares, arrears, advance, investments and balanced opening vo
     assertBooksTieOut();
 
     // New members continue after the highest imported number.
-    $next = app(CreateMember::class)(userWithRole(Role::Secretary), memberData(['mobile' => '01999999999']), 1, YearMonth::parse('2026-07'));
+    $next = app(CreateMember::class)(admin(), memberData(['mobile' => '01999999999']), 1, YearMonth::parse('2026-07'));
     expect($next->member_no)->toBe('M-0043');
 });
 
@@ -125,7 +125,7 @@ it('keeps the integrity checks clean with two opening investments on the same ac
 it('lets an opening investment be reversed on its own, leaving the rest of the opening untouched', function (): void {
     app(PostOpeningImport::class)($this->admin, goLiveDraft(goLiveSheet()));
 
-    app(ReverseInvestment::class)(userWithRole(Role::President), Investment::query()->sole(), 'Was sold before go-live');
+    app(ReverseInvestment::class)(admin(), Investment::query()->sole(), 'Was sold before go-live');
 
     expect(glBalance('1301'))->toBe(0)
         ->and(glBalance('2101'))->toBe(4200000)

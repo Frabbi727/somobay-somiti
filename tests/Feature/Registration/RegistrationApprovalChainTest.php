@@ -2,51 +2,38 @@
 
 declare(strict_types=1);
 
-use App\Domain\Members\Registration\Actions\SubmitRegistration;
-use App\Domain\Members\Registration\Actions\UpdateRegistrationApprovalChain;
-use App\Domain\Settings\Models\SomitiProfile;
+use App\Domain\Members\Registration\Actions\DecideRegistration;
+use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
+use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
+use App\Domain\Members\Registration\Services\RegistrationTimeline;
+use App\Domain\Reporting\ApprovalQueue;
 use App\Enums\Role;
-use App\Filament\Clusters\Settings\Pages\RegistrationApprovalsPage;
-use Filament\Facades\Filament;
-use Illuminate\Support\Str;
-use Livewire\Livewire;
+use App\Support\Time\YearMonth;
 
-beforeEach(function (): void {
-    SomitiProfile::query()->create(['id' => SomitiProfile::ID, 'name_bn' => 'সমিতি', 'name_en' => 'Somiti']);
-});
+/*
+| Registrations submitted before 2026-12-28 carry a chain (secretary, then president). They finish
+| with the Admin's one decision, and what was decided before stays on record.
+*/
 
-it('changes the order for new submissions and keeps it for submitted ones', function (): void {
-    $before = submittedRegistration('01811111111');
+it('finishes a registration that was halfway through the old chain, keeping the earlier decision', function (): void {
+    app()->setLocale('en');
+    approvedPlan('2026-07', '500');
+    $secretary = userWithRole(Role::Secretary);
+    $application = submittedRegistration();
+    $application->forceFill(['approval_chain' => ['secretary', 'president'], 'current_step' => 1])->save();
+    $application->decisions()->create([
+        'submission_no' => $application->submission_no, 'step' => 0, 'role' => Role::Secretary,
+        'user_id' => $secretary->id, 'decision' => RegistrationDecisionType::Approve,
+    ]);
 
-    app(UpdateRegistrationApprovalChain::class)(userWithRole(Role::President), [Role::Secretary, Role::Cashier, Role::President]);
-    $after = app(SubmitRegistration::class)(completeRegistration(invite('01822222222'), ['nid' => '1111111111']), (string) Str::uuid(), portalConsent());
+    expect(app(ApprovalQueue::class)->forUser(admin())->pluck('type')->all())->toBe(['registration'])
+        ->and(app(ApprovalQueue::class)->forUser(userWithRole(Role::President))->all())->toBe([])
+        ->and($application->fresh()?->currentRole())->toBe(Role::SuperAdmin);
 
-    expect($before->fresh()?->approval_chain)->toBe(['secretary', 'president'])
-        ->and($after->approval_chain)->toBe(['secretary', 'cashier', 'president']);
-});
+    $application = app(DecideRegistration::class)(admin(), $application->fresh(), RegistrationDecisionType::Approve, null, 1, YearMonth::parse('2026-07'));
 
-it('refuses an empty, repeated or non-committee order', function (array $roles): void {
-    expect(memberRuleKey(fn () => app(UpdateRegistrationApprovalChain::class)(userWithRole(Role::President), $roles)))->toBe('registration.errors.chain_invalid');
-})->with([
-    'empty' => [[]],
-    'repeated' => [[Role::Secretary, Role::Secretary]],
-    'auditor' => [[Role::Auditor]],
-    'member' => [[Role::Member]],
-]);
-
-it('saves the order from the settings page', function (): void {
-    Filament::setCurrentPanel('admin');
-    $this->actingAs(userWithRole(Role::President));
-
-    Livewire::test(RegistrationApprovalsPage::class)
-        ->fillForm(['steps' => [['role' => 'president']]])
-        ->callAction('save')
-        ->assertHasNoActionErrors();
-
-    expect(SomitiProfile::current()->registrationApprovalChain())->toBe([Role::President]);
-});
-
-it('refuses an order that ends with a role who cannot add members', function (): void {
-    expect(memberRuleKey(fn () => app(UpdateRegistrationApprovalChain::class)(userWithRole(Role::President), [Role::Secretary, Role::Cashier])))
-        ->toBe('registration.errors.chain_last_cannot_create');
+    expect($application->status)->toBe(MemberApplicationStatus::Approved)
+        ->and($application->decisions()->orderBy('id')->pluck('role')->all())->toBe([Role::Secretary, Role::SuperAdmin])
+        ->and(array_map(fn ($step): string => $step->label, app(RegistrationTimeline::class)->steps($application)))
+        ->toContain('Secretary approval', 'Admin approval');
 });

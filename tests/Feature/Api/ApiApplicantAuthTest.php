@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Domain\Members\Registration\Actions\DecideRegistration;
 use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
-use App\Enums\Role;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /*
@@ -69,7 +68,7 @@ it('turns into a member token on the next refresh after the final approval', fun
 
 it('refuses a rejected applicant everywhere', function (): void {
     $tokens = applicantLogin();
-    app(DecideRegistration::class)(userWithRole(Role::Secretary), submittedRegistrationFrom($this->application), RegistrationDecisionType::Reject, 'Not from this area');
+    app(DecideRegistration::class)(admin(), submittedRegistrationFrom($this->application), RegistrationDecisionType::Reject, 'Not from this area');
     app('auth')->forgetGuards();
 
     $this->postJson('/api/v1/auth/refresh-token', ['refresh_token' => $tokens['refresh_token']])->assertStatus(401);

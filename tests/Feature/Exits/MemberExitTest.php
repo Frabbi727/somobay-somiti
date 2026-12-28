@@ -35,6 +35,7 @@ use App\Domain\Members\Services\ShareRegister;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Domain\YearEnd\Models\YearEnd;
 use App\Domain\YearEnd\Services\ShareMonths;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\MemberExits\Pages\CreateMemberExit;
 use App\Filament\Resources\MemberExits\Pages\ListMemberExits;
@@ -107,7 +108,7 @@ it('settles savings less what is still owed, then pays it out and leaves every s
 
     expect(app(ExitCalculator::class)->preview($member, YearMonth::of(2026, 9), Money::ofTaka('50'))->net()->poisha)->toBe(100000 - 1000 - 5000);
 
-    $approved = app(ApproveExit::class)($this->president, $exit);
+    $approved = app(ApproveExit::class)(admin(), $exit);
 
     expect($approved->status)->toBe(ExitStatus::Approved)
         ->and($approved->savings_poisha?->poisha)->toBe(100000)
@@ -149,7 +150,7 @@ it('ends every share from the month after the exit month', function (): void {
     $member = onboard(2, '2026-07');
     $stays = onboard(1, '2026-07');
 
-    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)($this->president, $exit));
+    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)(admin(), $exit));
 
     expect($member->fresh()?->sharesIn(YearMonth::of(2026, 7)))->toBe(2)
         ->and($member->fresh()?->sharesIn(YearMonth::of(2026, 8)))->toBe(0)
@@ -161,7 +162,7 @@ it('ends every share from the month after the exit month', function (): void {
 
 it('tells the requester the exit is approved and asks the payers to pay it', function (): void {
     $member = onboard(1, '2026-07');
-    $exit = approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)($this->president, $exit));
+    $exit = approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)(admin(), $exit));
     $requester = User::query()->findOrFail($exit->requested_by);
 
     expect($requester->notifications()->pluck('data')->pluck('title')->all())->toContain(__('notifications.exit.approved.title'))
@@ -172,7 +173,7 @@ it('leaves an exited member out of the dividend for the year they leave', functi
     $member = onboard(2, '2026-07');
     $stays = onboard(1, '2026-07');
 
-    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)($this->president, $exit));
+    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)(admin(), $exit));
 
     expect(app(ShareMonths::class)->forYear(2026))->toBe([$stays->id => 12]);
 });
@@ -186,13 +187,13 @@ it('refuses the exit while a share change is planned after the exit month', func
     $exit = requestExit($member, '2026-07');
     travelTo('2026-08-03');
 
-    expect(exitRule(fn () => app(ApproveExit::class)($this->president, $exit)))->toBe('exits.errors.shares_after_exit')
+    expect(exitRule(fn () => app(ApproveExit::class)(admin(), $exit)))->toBe('exits.errors.shares_after_exit')
         ->and($exit->fresh()?->status)->toBe(ExitStatus::Requested);
 });
 
 it('repairs exits approved before exits ended shares, saving only with --apply', function (): void {
     $member = onboard(1, '2026-07');
-    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)($this->president, $exit));
+    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)(admin(), $exit));
 
     // How an exit approved before the fix looks: the lot never ended.
     DB::table('share_lots')->where('member_id', $member->id)->update(['ended_from' => null]);
@@ -231,7 +232,7 @@ it('releases months paid in advance after the exit month back into the settlemen
 
     $exit = requestExit($member, '2026-07');
     travelTo('2026-08-20');
-    $approved = app(ApproveExit::class)($this->president, $exit);
+    $approved = app(ApproveExit::class)(admin(), $exit);
 
     // July savings ৳500 + August's ৳510 released + the ৳1,020 advance left.
     expect($approved->released_poisha?->poisha)->toBe(51000)
@@ -252,7 +253,7 @@ it('splits a deceased member’s settlement between the nominees by their shares
 
     $exit = requestExit($member, '2026-07', ExitReason::Deceased);
     travelTo('2026-08-02');
-    app(PayExit::class)($this->accountant, app(ApproveExit::class)($this->president, $exit), PaymentMethod::Cash);
+    app(PayExit::class)($this->accountant, app(ApproveExit::class)(admin(), $exit), PaymentMethod::Cash);
 
     $payouts = $exit->payouts()->orderBy('id')->get();
 
@@ -268,7 +269,7 @@ it('refuses the exit while the member owes more than they hold', function (): vo
     $exit = requestExit($member, '2026-07');
     travelTo('2026-08-02');
 
-    expect(exitRule(fn () => app(ApproveExit::class)($this->president, $exit)))->toBe('exits.errors.shortfall')
+    expect(exitRule(fn () => app(ApproveExit::class)(admin(), $exit)))->toBe('exits.errors.shortfall')
         ->and($member->fresh()?->status)->toBe(MemberStatus::Active)
         ->and($exit->fresh()?->status)->toBe(ExitStatus::Requested);
 });
@@ -295,14 +296,15 @@ it('includes unpaid dividends in the settlement', function (): void {
 
     $exit = requestExit($member, '2026-07');
     travelTo('2026-08-02');
-    $approved = app(ApproveExit::class)($this->president, $exit);
+    $approved = app(ApproveExit::class)(admin(), $exit);
 
     expect($approved->dividends_poisha?->poisha)->toBe(8200)
         ->and($approved->net_poisha?->poisha)->toBe(50000 + 8200)
         ->and(memberLedger($member, '2201'))->toBe(0);
 });
 
-it('approves only after the exit month, by the president, never the requester', function (): void {
+it('approves only after the exit month, by someone allowed, never the requester', function (): void {
+    allow(Role::President, Permission::ExitsApprove);
     $member = onboard(1, '2026-07');
     generateMonth('2026-07');
     travelTo('2026-07-05');
@@ -340,7 +342,7 @@ it('requests, approves and pays an exit from the screens', function (): void {
     $exit = MemberExit::query()->sole();
     $this->get(ViewMemberExit::getUrl(['record' => $exit]))->assertOk();
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
     Livewire\Livewire::test(ViewMemberExit::class, ['record' => $exit->getRouteKey()])
         ->callAction('approve', data: ['confirm_text' => $member->member_no])
         ->assertHasNoActionErrors();
@@ -356,10 +358,10 @@ it('requests, approves and pays an exit from the screens', function (): void {
 
 it('refuses to reverse a payment once the member has exited', function (): void {
     $member = onboard(1, '2026-07');
-    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)($this->president, $exit));
+    approvedJulyExit($member, fn (MemberExit $exit) => app(ApproveExit::class)(admin(), $exit));
     $payment = Payment::query()->where('member_id', $member->id)->sole();
 
-    expect(exitRule(fn () => app(ReversePayment::class)($this->accountant, $payment, 'Wrong member chosen')))->toBe('payments.errors.reverse_after_exit')
+    expect(exitRule(fn () => app(ReversePayment::class)(admin(), $payment, 'Wrong member chosen')))->toBe('payments.errors.reverse_after_exit')
         ->and($payment->fresh()?->status)->toBe(PaymentStatus::Approved)
         ->and(Due::query()->where('member_id', $member->id)->where('status', DueStatus::Open)->exists())->toBeFalse();
 

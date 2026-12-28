@@ -6,7 +6,7 @@ What each message means and what to do. Messages appear in red at the top right 
 
 | Message (short) | Why it happens | What to do |
 |---|---|---|
-| You do not have permission to do this, or it is no longer waiting for you. Nothing was saved. | Your role cannot do this, your permission was changed, or someone else already acted | Refresh the page. If you should have access, ask the president (Role permissions) |
+| You do not have permission to do this, or it is no longer waiting for you. Nothing was saved. | Your role cannot do this, your permission was changed, or someone else already acted | Refresh the page. If you should have access, ask the Admin (Role permissions) |
 | Someone else was changing the same record at that moment, so nothing was saved. (Reference …) | Two people worked on the same record at the same second | Refresh, check the current status, try again only if still needed |
 | The books refused this change, so nothing was saved. Reference … | A database safety rule stopped something the screens should have prevented | Do not retry. Tell the administrator the reference; they can find the details in the log |
 | Something went wrong (panel pop-up) | Unexpected server problem | Refresh and **check whether your change was saved** before trying again. If it repeats, tell the administrator the time |
@@ -20,16 +20,15 @@ What each message means and what to do. Messages appear in red at the top right 
 
 | Message | Why | What to do |
 |---|---|---|
-| This payment is already approved/rejected — someone has already dealt with it. | Another checker acted first | Refresh; nothing more to do |
+| This payment is already approved/rejected — someone has already dealt with it. | Someone else acted first | Refresh; nothing more to do |
 | Expense / Transfer / Investment … is no longer waiting for approval | Same | Refresh |
-| You approved this payment (expense, transfer), so someone else must reverse it. | Second-person rule | Ask another committee member who may reverse |
-| You prepared or last edited this voucher, so someone else must check and post it. | Second-person rule | Ask another accountant or the president |
-| You prepared this year-end, so another accountant must approve it. | Second-person rule | Ask another accountant; or the president prepares and the accountant approves |
+| You approved this payment (expense, transfer), so the Admin or someone else who may reverse it must do it. | Only the Admin may undo their own approval | Ask the Admin |
+| You prepared or last edited this voucher, so the Admin or someone else who may post it must do it. | Only the Admin may post their own voucher | Ask the Admin |
+| You prepared this year-end, so the Admin or someone else who may approve it must do it. | Only the Admin may approve their own year-end | Ask the Admin |
 | This step is waiting for the :role, not you. | Registration order | Wait for your turn; you get a bell message |
 | You already decided on this registration/plan | One decision per person per submission | Another person decides the next step |
-| Refunds of ৳… or more must be made by the president | Large refund | Ask the president |
-| Only the president or the secretary can approve rate plans | Fixed rule | — |
-| Waiting — but nobody can approve this right now (History box) | No active user has the needed permission (or the only one entered it) | President: check Role permissions; super admin: check staff accounts are active |
+| Refunds of ৳… or more must be made by the Admin | Large refund | Ask the Admin |
+| Waiting — but nobody can approve this right now (History box) | No Admin account is active | Activate an Admin account |
 
 ## Money and books
 

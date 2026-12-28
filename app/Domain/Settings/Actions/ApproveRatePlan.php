@@ -12,9 +12,9 @@ use App\Domain\Settings\Enums\ApprovalDecision;
 use App\Domain\Settings\Enums\RatePlanStatus;
 use App\Domain\Settings\Events\RatePlanApproved;
 use App\Domain\Settings\Models\RatePlan;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Settings\Services\RatePlanRules;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
-use App\Enums\Role;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -22,15 +22,11 @@ use Illuminate\Support\Facades\Gate;
 use Spatie\Activitylog\Support\CauserResolver;
 
 /**
- * Records one approval. When both the president and the secretary have approved the current
- * submission, the plan becomes approved; an approved plan for the same month that no due
+ * One approval makes the plan approved; an approved plan for the same month that no due
  * uses yet is superseded by it.
  */
 final class ApproveRatePlan
 {
-    /** @var list<Role> */
-    public const array REQUIRED_ROLES = [Role::President, Role::Secretary];
-
     public function __construct(
         private readonly RequiredResolutions $resolutions,
         private readonly RatePlanRules $rules,
@@ -52,44 +48,25 @@ final class ApproveRatePlan
             // Phase 9: where configured, a plan is approved only on the strength of a passed resolution.
             $this->resolutions->assertSatisfied(ResolutionSubject::RatePlan, $locked->resolution_id);
 
-            if ($locked->hasDecided($actor)) {
-                throw DomainRuleViolation::because('rates.errors.already_decided', ['code' => $locked->code]);
+            // An Admin who approved this submission earlier in another role keeps that row and completes it.
+            if (! $locked->hasDecided($actor)) {
+                $locked->approvals()->create([
+                    'submission_no' => $locked->submission_no,
+                    'user_id' => $actor->id,
+                    'role' => ApprovalAuthority::decidingRole($actor),
+                    'decision' => ApprovalDecision::Approve,
+                    'comment' => $comment === null || trim($comment) === '' ? null : trim($comment),
+                ]);
             }
 
-            $locked->approvals()->create([
-                'submission_no' => $locked->submission_no,
-                'user_id' => $actor->id,
-                'role' => self::approvingRole($actor),
-                'decision' => ApprovalDecision::Approve,
-                'comment' => $comment === null || trim($comment) === '' ? null : trim($comment),
-            ]);
-
-            $approved = $locked->approvedRoles();
-
-            if (array_diff(array_map(fn (Role $role): string => $role->value, self::REQUIRED_ROLES), array_map(fn (Role $role): string => $role->value, $approved)) === []) {
-                $this->finalise($locked);
-                $this->notifier->outcome($locked, 'approved', [$locked->created_by]);
-            }
+            $this->finalise($locked, ApprovalAuthority::isOwn($actor, $locked->created_by));
+            $this->notifier->outcome($locked, 'approved', [$locked->created_by]);
 
             return $locked;
         }, attempts: 3));
     }
 
-    /**
-     * The committee role under which this user approves (president outranks secretary).
-     */
-    public static function approvingRole(User $user): Role
-    {
-        foreach (self::REQUIRED_ROLES as $role) {
-            if ($user->hasAnyOf($role)) {
-                return $role;
-            }
-        }
-
-        throw DomainRuleViolation::because('rates.errors.not_approver');
-    }
-
-    private function finalise(RatePlan $plan): void
+    private function finalise(RatePlan $plan, bool $selfDecided): void
     {
         $this->rules->assertMonthOpen($plan);
 
@@ -111,6 +88,7 @@ final class ApproveRatePlan
         $plan->forceFill([
             'status' => RatePlanStatus::Approved,
             'approved_at' => CarbonImmutable::now(),
+            'self_decided' => $selfDecided,
         ])->save();
 
         event(new RatePlanApproved($plan));

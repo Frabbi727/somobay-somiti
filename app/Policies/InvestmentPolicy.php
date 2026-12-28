@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Investments\Enums\InvestmentStatus;
 use App\Domain\Investments\Models\Investment;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Models\User;
@@ -34,8 +35,7 @@ final class InvestmentPolicy
     public function approve(User $user, Investment $investment): bool
     {
         return $investment->status === InvestmentStatus::Pending
-            && $investment->recorded_by !== $user->id
-            && $user->may(Permission::InvestmentsApprove);
+            && ApprovalAuthority::allows($user, Permission::InvestmentsApprove, $investment->recorded_by);
     }
 
     public function reject(User $user, Investment $investment): bool
@@ -89,8 +89,7 @@ final class InvestmentPolicy
     public function reverse(User $user, Investment $investment): bool
     {
         return $investment->status === InvestmentStatus::Active
-            && $investment->approved_by !== $user->id
-            && $user->may(Permission::InvestmentsReverse);
+            && ApprovalAuthority::allows($user, Permission::InvestmentsReverse, $investment->approved_by);
     }
 
     public function update(User $user, Investment $investment): bool

@@ -18,6 +18,7 @@ use App\Domain\Accounting\Models\FundTransfer;
 use App\Domain\Integrity\InvariantChecker;
 use App\Domain\Reporting\CashMovements;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\FundTransfers\Pages\CreateFundTransfer;
 use App\Filament\Resources\FundTransfers\Pages\ListFundTransfers;
@@ -83,7 +84,7 @@ it('deposits cash in the bank with a contra voucher', function (): void {
     expect($transfer->status)->toBe(TransferStatus::Pending)
         ->and($transfer->transfer_no)->toMatch('/^T-\d{5}$/');
 
-    $approved = app(ApproveFundTransfer::class)($this->accountant, $transfer);
+    $approved = app(ApproveFundTransfer::class)(admin(), $transfer);
 
     expect($approved->journalEntry?->voucher_no)->toStartWith('CV-2026-27-')
         ->and(glBalance('1101'))->toBe(-500000)
@@ -97,7 +98,7 @@ it('books a wallet cash-out fee to bank & wallet charges', function (): void {
         'from_method' => 'bkash', 'to_method' => 'cash', 'amount' => Money::ofTaka('900'), 'charge' => Money::ofTaka('16.65'),
     ]));
 
-    app(ApproveFundTransfer::class)($this->accountant, $transfer);
+    app(ApproveFundTransfer::class)(admin(), $transfer);
 
     expect(glBalance('1121'))->toBe(-(100000 - 90000 - 1665))
         ->and(glBalance('1101'))->toBe(-(2000000 + 90000))
@@ -111,7 +112,7 @@ it('refuses a transfer the source cannot cover, charge included', function (): v
         'from_method' => 'bkash', 'to_method' => 'cash', 'amount' => Money::ofTaka('990'), 'charge' => Money::ofTaka('18.50'),
     ]));
 
-    expect(transferRule(fn () => app(ApproveFundTransfer::class)($this->accountant, $transfer)))->toBe('accounting.errors.insufficient_funds')
+    expect(transferRule(fn () => app(ApproveFundTransfer::class)(admin(), $transfer)))->toBe('accounting.errors.insufficient_funds')
         ->and($transfer->fresh()?->status)->toBe(TransferStatus::Pending);
 });
 
@@ -124,6 +125,7 @@ it('rejects invalid transfers', function (array $overrides, string $key): void {
 ]);
 
 it('keeps maker and checker apart', function (): void {
+    allow(Role::Accountant, Permission::TransfersApprove);
     $transfer = app(RecordFundTransfer::class)($this->accountant, transferData());
 
     app(ApproveFundTransfer::class)($this->accountant, $transfer);
@@ -133,15 +135,16 @@ it('rejects with a reason and lets the maker cancel', function (): void {
     $first = app(RecordFundTransfer::class)($this->cashier, transferData());
     $second = app(RecordFundTransfer::class)($this->cashier, transferData());
 
-    expect(app(RejectFundTransfer::class)($this->accountant, $first, 'Slip not attached')->status)->toBe(TransferStatus::Rejected)
+    expect(app(RejectFundTransfer::class)(admin(), $first, 'Slip not attached')->status)->toBe(TransferStatus::Rejected)
         ->and(app(CancelFundTransfer::class)($this->cashier, $second)->status)->toBe(TransferStatus::Cancelled);
 });
 
 it('reverses a transfer only while the destination still holds the money', function (): void {
+    allow(Role::Accountant, Permission::TransfersApprove, Permission::TransfersReverse);
     $transfer = app(ApproveFundTransfer::class)($this->accountant, app(RecordFundTransfer::class)($this->cashier, transferData()));
 
     // Spend most of the bank balance.
-    app(ApproveExpense::class)(userWithRole(Role::President), app(RecordExpense::class)($this->cashier, ExpenseData::fromForm([
+    app(ApproveExpense::class)(admin(), app(RecordExpense::class)($this->cashier, ExpenseData::fromForm([
         'account_id' => account('5103')->id, 'paid_from' => 'bank', 'amount' => Money::ofTaka('14000'),
         'spent_on' => '2026-08-19', 'description' => 'Office rent',
     ])));
@@ -149,7 +152,7 @@ it('reverses a transfer only while the destination still holds the money', funct
     expect(transferRule(fn () => app(ReverseFundTransfer::class)($this->accountant, $transfer, 'Deposit was recorded twice')))
         ->toBe('transfers.errors.reverse_own_approval');
 
-    $reverser = userWithRole(Role::President);
+    $reverser = admin();
 
     expect(transferRule(fn () => app(ReverseFundTransfer::class)($reverser, $transfer, 'Deposit was recorded twice')))
         ->toBe('accounting.errors.insufficient_funds');
@@ -164,7 +167,7 @@ it('reverses a transfer only while the destination still holds the money', funct
 });
 
 it('flags a transfer whose voucher no longer matches it', function (): void {
-    $transfer = app(ApproveFundTransfer::class)($this->accountant, app(RecordFundTransfer::class)($this->cashier, transferData()));
+    $transfer = app(ApproveFundTransfer::class)(admin(), app(RecordFundTransfer::class)($this->cashier, transferData()));
 
     DB::table('fund_transfers')->where('id', $transfer->id)->update(['charge_poisha' => 500]);
 
@@ -189,7 +192,7 @@ it('records and approves a bank deposit from the Fund transfers screen', functio
         ->assertHasNoFormErrors();
 
     $transfer = FundTransfer::query()->sole();
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(ListFundTransfers::class)
         ->callAction(TestAction::make('approve')->table($transfer), data: ['confirm_text' => $transfer->transfer_no])
@@ -200,8 +203,8 @@ it('records and approves a bank deposit from the Fund transfers screen', functio
 });
 
 it('shows only the fee in receipts & payments, since money moving between own accounts is neither', function (): void {
-    app(ApproveFundTransfer::class)($this->accountant, app(RecordFundTransfer::class)($this->cashier, transferData()));
-    app(ApproveFundTransfer::class)($this->accountant, app(RecordFundTransfer::class)($this->cashier, transferData([
+    app(ApproveFundTransfer::class)(admin(), app(RecordFundTransfer::class)($this->cashier, transferData()));
+    app(ApproveFundTransfer::class)(admin(), app(RecordFundTransfer::class)($this->cashier, transferData([
         'from_method' => 'bkash', 'to_method' => 'cash', 'amount' => Money::ofTaka('900'), 'charge' => Money::ofTaka('16.65'),
     ])));
 

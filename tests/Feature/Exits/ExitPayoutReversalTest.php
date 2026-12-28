@@ -48,7 +48,7 @@ beforeEach(function (): void {
     travelTo('2026-09-05');
 
     $exit = app(RequestExit::class)(userWithRole(Role::Secretary), $member, ExitReason::Voluntary, 'Moving to another district', YearMonth::parse('2026-08'), Money::zero());
-    $approved = app(ApproveExit::class)($this->president, $exit);
+    $approved = app(ApproveExit::class)(admin(), $exit);
     $this->exit = app(PayExit::class)($this->accountant, $approved, PaymentMethod::Cash);
 });
 
@@ -71,7 +71,7 @@ it('reverses a payout: the money returns to 2301 and the exit waits to be paid a
     $net = $this->exit->net_poisha;
     $cashAfterPayout = glBalance('1101');
 
-    $reversed = app(ReverseExitPayout::class)($this->president, $this->exit, 'Paid to the wrong person');
+    $reversed = app(ReverseExitPayout::class)(admin(), $this->exit, 'Paid to the wrong person');
 
     expect($reversed->status)->toBe(ExitStatus::Approved)
         ->and($reversed->paid_at)->toBeNull()
@@ -100,7 +100,7 @@ it('reverses a payout: the money returns to 2301 and the exit waits to be paid a
 
 it('keeps the 2301 register tied to the ledger on every date', function (): void {
     travelTo('2026-09-10');
-    app(ReverseExitPayout::class)($this->president, $this->exit, 'Paid to the wrong person');
+    app(ReverseExitPayout::class)(admin(), $this->exit, 'Paid to the wrong person');
 
     foreach (['2026-09-05', '2026-09-10'] as $day) {
         $check = collect(app(Reconciliation::class)->controlVsSubledger(CarbonImmutable::parse($day)))
@@ -121,13 +121,13 @@ it('cannot be reversed twice, and the database refuses to un-pay an exit without
         'status' => 'approved', 'paid_at' => null, 'paid_by' => null, 'payout_journal_entry_id' => null,
     ])))->toThrow(QueryException::class);
 
-    $reversed = app(ReverseExitPayout::class)($this->president, $this->exit, 'Paid to the wrong person');
+    $reversed = app(ReverseExitPayout::class)(admin(), $this->exit, 'Paid to the wrong person');
 
     expect(exitPayoutRule(fn () => app(ReverseExitPayout::class)(userWithRole(Role::President), $reversed, 'Once more please')))->toBe('exits.errors.nothing_to_reverse');
 });
 
 it('is reversed from the exit page', function (): void {
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(ViewMemberExit::class, ['record' => $this->exit->getKey()])
         ->callAction('reversePayout', data: ['reason' => 'Paid to the wrong person', 'confirm_text' => $this->exit->member->member_no])

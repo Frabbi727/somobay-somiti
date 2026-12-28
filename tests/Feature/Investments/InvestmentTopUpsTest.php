@@ -46,7 +46,7 @@ beforeEach(function (): void {
     // ৳12,00,000 in the bank.
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '1200000', '2026-07-01'));
 
-    $this->shop = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData([
+    $this->shop = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData([
         'type' => 'shop',
         'name' => 'Shop no. 12, New Market',
         'institution' => 'New Market',
@@ -82,8 +82,8 @@ it('adds approved top-ups to the investment: ৳10,00,000 + ৳1,00,000 + ৳50,
         ->and($this->shop->totalInvested()->poisha)->toBe(100000000)
         ->and(glBalance('1312'))->toBe(-100000000);
 
-    $approved = app(ApproveInvestmentTopUp::class)($this->president, $first);
-    app(ApproveInvestmentTopUp::class)($this->president, $second);
+    $approved = app(ApproveInvestmentTopUp::class)(admin(), $first);
+    app(ApproveInvestmentTopUp::class)(admin(), $second);
 
     $shop = $this->shop->fresh();
 
@@ -119,9 +119,9 @@ it('adds money only to an active investment', function (): void {
     expect(investmentRule(fn () => app(RecordInvestmentTopUp::class)($this->accountant, $pending, topUpData())))->toBe('investments.errors.top_up_not_active');
 
     $topUp = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData());
-    app(CloseInvestment::class)($this->president, $this->shop, Money::ofTaka('1000000'), CarbonImmutable::parse('2026-09-12'), PaymentMethod::Bank);
+    app(CloseInvestment::class)(admin(), $this->shop, Money::ofTaka('1000000'), CarbonImmutable::parse('2026-09-12'), PaymentMethod::Bank);
 
-    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)($this->president, $topUp)))->toBe('investments.errors.top_up_not_active')
+    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)(admin(), $topUp)))->toBe('investments.errors.top_up_not_active')
         ->and($topUp->fresh()?->status)->toBe(InvestmentTopUpStatus::Pending);
 });
 
@@ -136,13 +136,13 @@ it('refuses a bad amount or date', function (array $overrides, string $rule): vo
 it('refuses to approve more than the bank holds and posts nothing', function (): void {
     $topUp = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData(['amount' => Money::ofTaka('300000')]));
 
-    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)($this->president, $topUp)))->toBe('accounting.errors.insufficient_funds')
+    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)(admin(), $topUp)))->toBe('accounting.errors.insufficient_funds')
         ->and($topUp->fresh()?->status)->toBe(InvestmentTopUpStatus::Pending)
         ->and($this->shop->totalInvested()->poisha)->toBe(100000000);
 });
 
 it('is rejected with a reason or cancelled by its recorder, and then cannot be approved', function (): void {
-    $rejected = app(RejectInvestmentTopUp::class)($this->president, app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData()), 'Committee did not agree');
+    $rejected = app(RejectInvestmentTopUp::class)(admin(), app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData()), 'Committee did not agree');
     $mine = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData());
 
     expect(fn () => app(CancelInvestmentTopUp::class)($this->president, $mine))->toThrow(AuthorizationException::class);
@@ -170,12 +170,12 @@ it('records a resubmitted form once, and refuses the same key with a different a
         ))))->toBe('investments.errors.idempotency_conflict');
 });
 
-it('waits in the president’s queue, not the recorder’s', function (): void {
+it('waits in the Admin’s queue, not the recorder’s', function (): void {
     $topUp = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData());
 
-    $forPresident = app(ApprovalQueue::class)->forUser($this->president);
+    $forAdmin = app(ApprovalQueue::class)->forUser(admin());
 
-    expect($forPresident->contains(fn ($item): bool => $item->record instanceof InvestmentTopUp && $item->record->is($topUp)))->toBeTrue()
+    expect($forAdmin->contains(fn ($item): bool => $item->record instanceof InvestmentTopUp && $item->record->is($topUp)))->toBeTrue()
         ->and(app(ApprovalQueue::class)->forUser($this->accountant)->contains(fn ($item): bool => $item->record instanceof InvestmentTopUp))->toBeFalse();
 });
 
@@ -195,7 +195,7 @@ it('is recorded from the investment page and approved from its list', function (
 
     expect($topUp->amount_poisha->poisha)->toBe(10000000);
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(TopUpsRelationManager::class, ['ownerRecord' => $this->shop, 'pageClass' => ViewInvestment::class])
         ->assertCanSeeTableRecords([$topUp])
@@ -219,6 +219,6 @@ it('needs the money to have been there on the added amount\'s own date', functio
     $backDated = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData(['amount' => Money::ofTaka('400000'), 'invested_on' => '2026-08-10']));
     $afterDeposit = app(RecordInvestmentTopUp::class)($this->accountant, $this->shop, topUpData(['amount' => Money::ofTaka('400000'), 'invested_on' => '2026-09-05']));
 
-    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)($this->president, $backDated)))->toBe('accounting.errors.insufficient_funds')
-        ->and(app(ApproveInvestmentTopUp::class)($this->president, $afterDeposit)->status)->toBe(InvestmentTopUpStatus::Approved);
+    expect(investmentRule(fn () => app(ApproveInvestmentTopUp::class)(admin(), $backDated)))->toBe('accounting.errors.insufficient_funds')
+        ->and(app(ApproveInvestmentTopUp::class)(admin(), $afterDeposit)->status)->toBe(InvestmentTopUpStatus::Approved);
 });

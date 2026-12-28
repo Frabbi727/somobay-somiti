@@ -8,6 +8,7 @@ use App\Domain\Notifications\Services\WorkflowNotifier;
 use App\Domain\Settings\Enums\ApprovalDecision;
 use App\Domain\Settings\Enums\RatePlanStatus;
 use App\Domain\Settings\Models\RatePlan;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -38,14 +39,10 @@ final class RejectRatePlan
                 throw DomainRuleViolation::because('rates.errors.not_pending', ['code' => $locked->code]);
             }
 
-            if ($locked->hasDecided($actor)) {
-                throw DomainRuleViolation::because('rates.errors.already_decided', ['code' => $locked->code]);
-            }
-
             $locked->approvals()->create([
                 'submission_no' => $locked->submission_no,
                 'user_id' => $actor->id,
-                'role' => ApproveRatePlan::approvingRole($actor),
+                'role' => ApprovalAuthority::decidingRole($actor),
                 'decision' => ApprovalDecision::Reject,
                 'comment' => trim($comment),
             ]);

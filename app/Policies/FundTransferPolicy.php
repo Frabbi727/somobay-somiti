@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Accounting\Enums\TransferStatus;
 use App\Domain\Accounting\Models\FundTransfer;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Models\User;
@@ -34,8 +35,7 @@ final class FundTransferPolicy
     public function approve(User $user, FundTransfer $transfer): bool
     {
         return $transfer->status === TransferStatus::Pending
-            && $transfer->recorded_by !== $user->id
-            && $user->may(Permission::TransfersApprove);
+            && ApprovalAuthority::allows($user, Permission::TransfersApprove, $transfer->recorded_by);
     }
 
     public function reject(User $user, FundTransfer $transfer): bool
@@ -51,8 +51,7 @@ final class FundTransferPolicy
     public function reverse(User $user, FundTransfer $transfer): bool
     {
         return $transfer->status === TransferStatus::Approved
-            && $transfer->approved_by !== $user->id
-            && $user->may(Permission::TransfersReverse);
+            && ApprovalAuthority::allows($user, Permission::TransfersReverse, $transfer->approved_by);
     }
 
     public function update(User $user, FundTransfer $transfer): bool

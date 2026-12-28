@@ -20,6 +20,7 @@ use App\Domain\Investments\Enums\InvestmentTopUpStatus;
 use App\Domain\Investments\Models\Investment;
 use App\Domain\Investments\Models\InvestmentTopUp;
 use App\Domain\Investments\Services\InvestmentRegister;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Investments\Pages\ViewInvestment;
 use App\Filament\Resources\Investments\RelationManagers\TopUpsRelationManager;
@@ -45,6 +46,8 @@ beforeEach(function (): void {
     app(OpenFiscalYear::class)($this->accountant, 2026);
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '1200000', '2026-07-01'));
 
+    allow(Role::Accountant, Permission::InvestmentsReverse);
+    allow(Role::President, Permission::InvestmentsApprove, Permission::InvestmentsReverse);
     $this->shop = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData([
         'type' => 'shop', 'name' => 'Shop no. 12', 'institution' => 'New Market', 'principal' => Money::ofTaka('1000000'),
         'invested_on' => '2026-07-10', 'matures_on' => null, 'expected_rate' => null,
@@ -61,14 +64,14 @@ function approvedTopUp(Investment $investment, string $taka): InvestmentTopUp
         'amount' => Money::ofTaka($taka), 'funded_from' => 'bank', 'invested_on' => '2026-08-10',
     ]));
 
-    return app(ApproveInvestmentTopUp::class)(userWithRole(Role::President), $topUp);
+    return app(ApproveInvestmentTopUp::class)(admin(), $topUp);
 }
 
 it('reverses an investment: the money comes back and the record stays, marked reversed', function (): void {
-    $investment = app(ReverseInvestment::class)($this->accountant, $this->shop, 'Entered against the wrong shop');
+    $investment = app(ReverseInvestment::class)(admin(), $this->shop, 'Entered against the wrong shop');
 
     expect($investment->status)->toBe(InvestmentStatus::Reversed)
-        ->and($investment->reversed_by)->toBe($this->accountant->id)
+        ->and($investment->reversed_by)->toBe(admin()->id)
         ->and($investment->reversal_reason)->toBe('Entered against the wrong shop')
         ->and($investment->bookValue()->isZero())->toBeTrue()
         ->and($investment->totalInvested()->isZero())->toBeTrue()
@@ -94,22 +97,22 @@ it('reverses added amounts one by one, and the investment only once they are dea
 
     expect(investmentRule(fn () => app(ReverseInvestment::class)($this->accountant, $this->shop, 'Wrong shop entirely')))->toBe('investments.errors.reverse_top_ups_first');
 
-    $reversed = app(ReverseInvestmentTopUp::class)($this->accountant, $topUp, 'Second payment never made');
+    $reversed = app(ReverseInvestmentTopUp::class)(admin(), $topUp, 'Second payment never made');
 
     expect($reversed->status)->toBe(InvestmentTopUpStatus::Reversed)
         ->and($this->shop->totalInvested()->poisha)->toBe(100000000)
         ->and(glBalance('1312'))->toBe(-100000000)
         ->and(investmentRule(fn () => app(ReverseInvestmentTopUp::class)($this->accountant, $topUp, 'Again please')))->toBe('investments.errors.top_up_not_approved');
 
-    expect(app(ReverseInvestment::class)($this->accountant, $this->shop, 'Wrong shop entirely')->status)->toBe(InvestmentStatus::Reversed);
+    expect(app(ReverseInvestment::class)(admin(), $this->shop, 'Wrong shop entirely')->status)->toBe(InvestmentStatus::Reversed);
 
     assertBooksTieOut();
 });
 
 it('refuses once profit or a write-down is recorded', function (string $what): void {
     match ($what) {
-        'profit' => app(RecordInvestmentIncome::class)($this->accountant, $this->shop, Money::ofTaka('5000'), Money::zero(), CarbonImmutable::parse('2026-08-10'), PaymentMethod::Bank),
-        'write-down' => app(ImpairInvestment::class)($this->president, $this->shop, Money::ofTaka('1000'), 'Roof damaged in storm', CarbonImmutable::parse('2026-08-10')),
+        'profit' => app(RecordInvestmentIncome::class)(admin(), $this->shop, Money::ofTaka('5000'), Money::zero(), CarbonImmutable::parse('2026-08-10'), PaymentMethod::Bank),
+        'write-down' => app(ImpairInvestment::class)(admin(), $this->shop, Money::ofTaka('1000'), 'Roof damaged in storm', CarbonImmutable::parse('2026-08-10')),
     };
 
     expect(investmentRule(fn () => app(ReverseInvestment::class)($this->accountant, $this->shop, 'Wrong shop entirely')))->toBe('investments.errors.reverse_has_activity')
@@ -118,7 +121,7 @@ it('refuses once profit or a write-down is recorded', function (string $what): v
 
 it('is reversed from the investment page and the added-amounts list', function (): void {
     $topUp = approvedTopUp($this->shop, '100000');
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(TopUpsRelationManager::class, ['ownerRecord' => $this->shop, 'pageClass' => ViewInvestment::class])
         ->callAction(TestAction::make('reverseTopUp')->table($topUp), data: ['reason' => 'Never paid', 'confirm_text' => $this->shop->investment_no])

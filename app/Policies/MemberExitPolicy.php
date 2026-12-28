@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Exits\Enums\ExitStatus;
 use App\Domain\Exits\Models\MemberExit;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Area;
 use App\Enums\Permission;
 use App\Models\User;
@@ -34,8 +35,7 @@ final class MemberExitPolicy
     public function approve(User $user, MemberExit $exit): bool
     {
         return $exit->status === ExitStatus::Requested
-            && $exit->requested_by !== $user->id
-            && $user->may(Permission::ExitsApprove);
+            && ApprovalAuthority::allows($user, Permission::ExitsApprove, $exit->requested_by);
     }
 
     public function cancel(User $user, MemberExit $exit): bool
@@ -55,8 +55,7 @@ final class MemberExitPolicy
     {
         return $exit->status === ExitStatus::Paid
             && $exit->payout_journal_entry_id !== null
-            && $exit->paid_by !== $user->id
-            && $user->may(Permission::ExitsReversePayout);
+            && ApprovalAuthority::allows($user, Permission::ExitsReversePayout, $exit->paid_by);
     }
 
     public function update(User $user, MemberExit $exit): bool

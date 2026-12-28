@@ -14,13 +14,6 @@ final class StaffUserRules
 {
     public const int MIN_PASSWORD_LENGTH = 12;
 
-    /**
-     * Roles that record, approve or reverse money; none of them may sit with super admin.
-     *
-     * @var list<Role>
-     */
-    public const array MONEY_ROLES = [Role::President, Role::Accountant, Role::Cashier];
-
     public function assertValid(StaffUserData $data, ?User $existing = null): void
     {
         if ($data->name === '') {
@@ -48,14 +41,6 @@ final class StaffUserRules
             throw DomainRuleViolation::because('users.errors.staff_role_required');
         }
 
-        // The super-admin lock on approving and reversing is per role, so the same person must not
-        // also hold a role that records or approves money (known gap #18).
-        $holdsMoneyRole = array_any(self::MONEY_ROLES, fn (Role $role): bool => in_array($role, $data->roles, true));
-
-        if ($holdsMoneyRole && in_array(Role::SuperAdmin, $data->roles, true)) {
-            throw DomainRuleViolation::because('users.errors.super_admin_combined');
-        }
-
         if ($existing === null && $data->password === null) {
             throw DomainRuleViolation::because('users.errors.password_required');
         }
@@ -66,8 +51,8 @@ final class StaffUserRules
     }
 
     /**
-     * Nobody changes their own roles: otherwise the super admin could make themselves president
-     * and step around every two-person rule. Another super admin has to do it.
+     * Nobody changes their own roles: an Admin account is given, changed or taken away by
+     * another Admin.
      */
     public function assertNotChangingOwnRoles(User $actor, User $target, StaffUserData $data): void
     {

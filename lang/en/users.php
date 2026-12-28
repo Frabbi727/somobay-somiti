@@ -16,7 +16,7 @@ return [
         'password' => 'Password',
         'new_password' => 'New password',
         'new_password_help' => 'Leave empty to keep the current password.',
-        'own_roles_help' => 'You cannot change your own roles; another super admin has to.',
+        'own_roles_help' => 'You cannot change your own roles; another Admin has to.',
     ],
     'status' => [
         'active' => 'Active',
@@ -46,9 +46,8 @@ return [
         'staff_role_required' => 'Choose at least one staff role (not "member").',
         'password_required' => 'Set a password for the new account.',
         'password_short' => 'The password must be at least :min characters.',
-        'last_super_admin' => 'At least one active super admin must remain.',
+        'last_super_admin' => 'At least one active Admin must remain.',
         'cannot_deactivate_self' => 'You cannot deactivate your own account.',
-        'own_roles' => 'You cannot change your own roles. Ask another super admin to do it.',
-        'super_admin_combined' => 'A super admin cannot also be president, accountant or cashier. Use a separate account for that role.',
+        'own_roles' => 'You cannot change your own roles. Ask another Admin to do it.',
     ],
 ];

@@ -69,6 +69,7 @@ it('lists posted vouchers with amounts and hides reversal from an auditor', func
 });
 
 it('reverses a voucher only with a reason and the voucher number typed', function (): void {
+    $this->actingAs(admin());
     $entry = app(PostJournal::class)($this->accountant, simpleEntry('1101', '4111', '100', '2026-10-01'));
 
     Livewire::test(ViewJournalEntry::class, ['record' => $entry->getRouteKey()])
@@ -171,6 +172,7 @@ it('loads a saved draft back as taka text', function (): void {
 });
 
 it('posts a draft after the confirmation word is typed', function (): void {
+    $this->actingAs(admin());
     $draft = makeDraft(userWithRole(Role::Accountant));
 
     Livewire::test(EditJournalDraft::class, ['record' => $draft->getRouteKey()])
@@ -197,6 +199,7 @@ it('hides Post from whoever prepared the draft', function (): void {
 });
 
 it('reports why an unbalanced draft cannot be posted', function (): void {
+    $this->actingAs(admin());
     $draft = makeDraft(userWithRole(Role::Accountant), credit: '4000');
 
     Livewire::test(ListJournalDrafts::class)

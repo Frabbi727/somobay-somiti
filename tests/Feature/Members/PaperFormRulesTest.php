@@ -79,11 +79,9 @@ it('copies the new fields to the member and nominees on approval', function (): 
     approvedPlan('2026-07', '500');
     $application = submittedRegistration();
     $secretary = userWithRole(Role::Secretary);
-    $president = userWithRole(Role::President);
     app(RecordApplicationDocuments::class)($secretary, $application, [RegistrationDocument::Nid, RegistrationDocument::NomineePhoto]);
 
-    $application = app(DecideRegistration::class)($secretary, $application->refresh(), RegistrationDecisionType::Approve);
-    app(DecideRegistration::class)($president, $application, RegistrationDecisionType::Approve, null, 2, YearMonth::parse('2026-07'));
+    app(DecideRegistration::class)(admin(), $application->refresh(), RegistrationDecisionType::Approve, null, 2, YearMonth::parse('2026-07'));
 
     $member = Member::query()->sole();
     $nominee = $member->nominees()->sole();

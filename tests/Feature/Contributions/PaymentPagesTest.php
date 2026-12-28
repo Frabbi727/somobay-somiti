@@ -103,7 +103,7 @@ it('requires a transaction id for mobile money', function (): void {
 
 it('approves with the member number typed and offers the receipt', function (): void {
     $payment = pendingPayment($this);
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(ListPayments::class)
         ->assertCanSeeTableRecords([$payment])
@@ -136,7 +136,7 @@ it('hides approval from the person who recorded the payment', function (): void 
 it('approves the selected payments in bulk', function (): void {
     $first = pendingPayment($this, '500');
     $second = pendingPayment($this, '700');
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(ListPayments::class)
         ->selectTableRecords([$first->id, $second->id])
@@ -148,8 +148,8 @@ it('approves the selected payments in bulk', function (): void {
 
 it('reverses an approved payment from its page', function (): void {
     $payment = pendingPayment($this);
-    app(ApprovePayment::class)($this->accountant, $payment);
-    $this->actingAs(userWithRole(Role::President));
+    app(ApprovePayment::class)(admin(), $payment);
+    $this->actingAs(admin());
 
     Livewire::test(ViewPayment::class, ['record' => $payment->getRouteKey()])
         ->callAction('reverse', data: ['reason' => 'Duplicate entry', 'confirm_text' => 'RV-2026-27-000001'])
@@ -162,7 +162,7 @@ it('reverses an approved payment from its page', function (): void {
 
 it('lists advance balances and refunds after the member number is typed', function (): void {
     receivePayment($this->member, '3220'); // 1,220 dues, 2,000 advance
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(AdvanceBalances::class)
         ->assertCanSeeTableRecords([$this->member])
@@ -223,7 +223,7 @@ it('ignores rejected, cancelled and other-day payments when looking for duplicat
 
     expect($similar->toPayment($other)->pluck('id')->all())->toBe([$payment->id]);
 
-    app(RejectPayment::class)($this->accountant, $payment, 'Entered twice');
+    app(RejectPayment::class)(admin(), $payment, 'Entered twice');
 
     expect($similar->toPayment($other))->toBeEmpty()
         ->and($similar->to($this->member->id, Money::ofTaka('1220'), CarbonImmutable::parse('2026-07-04')))->toBeEmpty();
@@ -261,7 +261,7 @@ it('fills the amount that clears every due up to a chosen month', function (): v
 it('counts only pending payments as selectable, following the filters', function (): void {
     pendingPayment($this, '500');
     $approved = pendingPayment($this, '700');
-    app(ApprovePayment::class)($this->accountant, $approved);
+    app(ApprovePayment::class)(admin(), $approved);
     $this->actingAs($this->accountant);
 
     expect(Livewire::test(ListPayments::class)->instance()->getAllSelectableTableRecordsCount())->toBe(1)
@@ -284,7 +284,7 @@ it('shows which months each payment paid', function (): void {
     $payment = pendingPayment($this, '1500'); // registration 200 + July 1,020, ৳280 to advance
     expect(PaymentMonths::describe($payment))->toBe(__('payments.for_months.pending'));
 
-    app(ApprovePayment::class)($this->accountant, $payment);
+    app(ApprovePayment::class)(admin(), $payment);
 
     expect(PaymentMonths::describe($payment->fresh(['allocations.due'])))->toBe('July 2026 + ৳ 280 to advance');
 });

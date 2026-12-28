@@ -39,7 +39,7 @@ function cashPayment(Member $member, string $amount, bool $approve = true): Paym
 {
     $payment = app(RecordPayment::class)(userWithRole(Role::Cashier), PaymentData::fromForm(['member_id' => $member->id, 'method' => 'cash', 'amount' => $amount, 'received_on' => '2026-07-15']));
 
-    return $approve ? app(ApprovePayment::class)(userWithRole(Role::Accountant), $payment) : $payment;
+    return $approve ? app(ApprovePayment::class)(admin(), $payment) : $payment;
 }
 
 /**

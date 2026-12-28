@@ -24,6 +24,7 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * A member leaving (W9, BR-22). The approved settlement is fixed; history is kept forever.
  *
+ * @property bool $self_decided
  * @property int $id
  * @property string $exit_no
  * @property int $member_id
@@ -101,6 +102,7 @@ final class MemberExit extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
             'reason_type' => ExitReason::class,
             'status' => ExitStatus::class,
             'exit_month' => YearMonthCast::class,

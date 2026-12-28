@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 return [
     'title' => 'Financial settings',
-    'subheading' => 'Approval limits, quorums, required resolutions and year-end choices. A change applies only after someone else approves it.',
+    'subheading' => 'Approval limits, quorums, required resolutions and year-end choices. A change applies only after the Admin approves it.',
     'in_force' => 'In force now',
     'in_force_since' => 'Proposal #:number, approved by :name on :date.',
     'in_force_defaults' => 'The starting values from the server configuration; no change has been approved yet.',
     'pending_note' => 'A proposal is waiting for approval (see the list below). A new one can be made after it is approved, rejected or withdrawn.',
     'propose_heading' => 'Propose a change',
-    'propose_help' => 'Change the values, give the reason, and send it for approval. Nothing changes until someone else approves it.',
+    'propose_help' => 'Change the values, give the reason, and send it for approval. Nothing changes until the Admin approves it.',
     'history' => 'Proposals and decisions',
     'history_empty' => 'No proposals yet.',
     'no_changes' => 'No change',
@@ -27,8 +27,8 @@ return [
         'joining_help' => 'New members pay every month from the society\'s start, plus a fairness charge. Example: 5 back months × ৳1,000 = ৳5,000; at 10% the entry premium is ৳500 (society income, not savings). No late fines on back months.',
     ],
     'field' => [
-        'expense_president_threshold' => 'Expenses that need the president, from',
-        'advance_refund_president_threshold' => 'Advance refunds that need the president, from',
+        'expense_president_threshold' => 'Expenses only the Admin can approve, from',
+        'advance_refund_president_threshold' => 'Advance refunds only the Admin can make, from',
         'approval_reminder_days' => 'Remind approvers after (days)',
         'approval_reminder_days_help' => '0 turns reminders off.',
         'quorum_committee' => 'Committee meeting quorum',
@@ -64,7 +64,7 @@ return [
     'actions' => [
         'propose' => 'Send for approval',
         'propose_heading' => 'Send these changes for approval?',
-        'propose_description' => 'Someone other than you must approve them before they apply.',
+        'propose_description' => 'The Admin must approve them before they apply.',
         'approve' => 'Approve',
         'approve_heading' => 'Approve financial settings proposal #:number?',
         'approve_description' => 'They apply at once: :changes. Type the proposal number to confirm.',

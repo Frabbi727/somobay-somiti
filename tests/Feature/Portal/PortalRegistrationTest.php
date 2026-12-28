@@ -38,7 +38,7 @@ it('signs an invited member in to the portal', function (): void {
 
 it('tells a rejected applicant why they cannot sign in, only after the right password', function (): void {
     $application = submittedRegistrationFrom($this->application);
-    app(DecideRegistration::class)(userWithRole(Role::Secretary), $application, RegistrationDecisionType::Reject, 'Lives outside the area');
+    app(DecideRegistration::class)(admin(), $application, RegistrationDecisionType::Reject, 'Lives outside the area');
 
     Livewire::test(MemberLogin::class)
         ->fillForm(['mobile' => '01811111111', 'password' => 'wrong-pass'])
@@ -124,7 +124,7 @@ it('saves the date of birth the date picker sends with a time', function (): voi
 
 it('shows why the registration was sent back on the correction form', function (): void {
     $application = submittedRegistrationFrom($this->application);
-    app(DecideRegistration::class)(userWithRole(Role::Secretary), $application, RegistrationDecisionType::Return, 'Please add a photo');
+    app(DecideRegistration::class)(admin(), $application, RegistrationDecisionType::Return, 'Please add a photo');
     $this->actingAs($this->application->user);
 
     Livewire::test(Registration::class)

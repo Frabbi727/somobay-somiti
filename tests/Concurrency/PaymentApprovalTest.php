@@ -42,7 +42,7 @@ it('posts a payment exactly once when two checkers approve it at the same time (
         'received_on' => now('Asia/Dhaka')->toDateString(),
     ]));
 
-    $checkers = [$staff(Role::Accountant)->id, $staff(Role::President)->id, $staff(Role::Accountant)->id, $staff(Role::President)->id];
+    $checkers = [$staff(Role::SuperAdmin)->id, $staff(Role::SuperAdmin)->id, $staff(Role::SuperAdmin)->id, $staff(Role::SuperAdmin)->id];
 
     $results = inParallel(count($checkers), function (int $index) use ($checkers, $payment): string {
         app(ApprovePayment::class)(User::query()->findOrFail($checkers[$index]), Payment::query()->findOrFail($payment->id));

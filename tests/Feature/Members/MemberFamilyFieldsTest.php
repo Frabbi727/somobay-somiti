@@ -44,7 +44,7 @@ function familyFields(): array
 }
 
 it('office create saves the family fields', function (): void {
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
     $undo = Repeater::fake();
 
     Livewire::test(CreateMember::class)
@@ -63,7 +63,7 @@ it('office create saves the family fields', function (): void {
 });
 
 it('office create works without them, as on the paper form', function (): void {
-    $this->actingAs(userWithRole(Role::Secretary));
+    $this->actingAs(admin());
     $undo = Repeater::fake();
 
     Livewire::test(CreateMember::class)

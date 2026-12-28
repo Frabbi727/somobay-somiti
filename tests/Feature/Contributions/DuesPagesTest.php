@@ -78,6 +78,7 @@ it('lists open dues with totals and charges late fees on demand', function (): v
 });
 
 it('waives a late fee after the member number is typed', function (): void {
+    $this->actingAs(admin());
     app(GenerateMonthlyDues::class)(YearMonth::of(2026, 7));
     app(ApplyLateFees::class)();
     $fee = Due::query()->where('type', DueType::LateFee)->sole();

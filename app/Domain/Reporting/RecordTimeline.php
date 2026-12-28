@@ -79,14 +79,14 @@ final class RecordTimeline
 
         $steps[] = match ($status) {
             'pending' => $this->waiting($type, $record, 'approve'),
-            'approved', 'reversed' => new TimelineStep('approved', __('timeline.approved'), TimelineState::Done, $this->at($times['approved_at'] ?? null), $this->name($record->getAttribute('approved_by'))),
+            'approved', 'reversed' => new TimelineStep('approved', __('timeline.approved'), TimelineState::Done, $this->at($times['approved_at'] ?? null), $this->name($record->getAttribute('approved_by')), $this->ownNote($record, 'self_decided')),
             'rejected' => new TimelineStep('rejected', __('timeline.rejected'), TimelineState::Rejected, $this->at($times['rejected_at'] ?? null) ?? $last, $this->name($record->getAttribute('rejected_by')), $rejection),
             'cancelled' => new TimelineStep('cancelled', __('timeline.cancelled'), TimelineState::Rejected, $this->at($times['cancelled_at'] ?? null) ?? $last, $this->name($makerId)),
             default => new TimelineStep($status, __('timeline.status', ['status' => $status]), TimelineState::Waiting),
         };
 
         if ($status === 'reversed') {
-            $steps[] = new TimelineStep('reversed', __('timeline.reversed'), TimelineState::Rejected, $this->at($record->getAttribute('reversed_at')), $this->name($record->getAttribute('reversed_by')), $reversal);
+            $steps[] = new TimelineStep('reversed', __('timeline.reversed'), TimelineState::Rejected, $this->at($record->getAttribute('reversed_at')), $this->name($record->getAttribute('reversed_by')), implode(' · ', array_filter([$reversal, $this->ownNote($record, 'self_reversed')])));
         }
 
         return $steps;
@@ -107,7 +107,7 @@ final class RecordTimeline
 
         $steps[] = $exit->status === ExitStatus::Requested
             ? $this->waiting('exit', $exit, 'approve')
-            : new TimelineStep('approved', __('timeline.exit_approved'), TimelineState::Done, $this->at($exit->approved_at), $this->name($exit->approved_by));
+            : new TimelineStep('approved', __('timeline.exit_approved'), TimelineState::Done, $this->at($exit->approved_at), $this->name($exit->approved_by), $this->ownNote($exit, 'self_decided'));
 
         $steps[] = match ($exit->status) {
             ExitStatus::Paid => new TimelineStep('paid', __('timeline.exit_paid'), TimelineState::Done, $this->at($exit->paid_at), $this->name($exit->paid_by)),
@@ -143,7 +143,7 @@ final class RecordTimeline
         }
 
         if (in_array($plan->status, [RatePlanStatus::Approved, RatePlanStatus::Superseded], true)) {
-            $steps[] = new TimelineStep('approved', __('timeline.plan_approved', ['month' => Display::yearMonth($plan->effective_from)]), TimelineState::Done, $this->at($plan->approved_at));
+            $steps[] = new TimelineStep('approved', __('timeline.plan_approved', ['month' => Display::yearMonth($plan->effective_from)]), TimelineState::Done, $this->at($plan->approved_at), null, $this->ownNote($plan, 'self_decided'));
         }
 
         if ($plan->status === RatePlanStatus::Cancelled) {
@@ -160,19 +160,32 @@ final class RecordTimeline
     {
         $steps = [
             new TimelineStep('prepared', __('timeline.prepared'), TimelineState::Done, $this->at($yearEnd->created_at), $this->name($yearEnd->prepared_by)),
-            $yearEnd->president_approved_by === null
-                ? new TimelineStep('president', __('timeline.approval_by', ['role' => __('roles.president')]), TimelineState::Waiting)
-                : new TimelineStep('president', __('timeline.approval_by', ['role' => __('roles.president')]), TimelineState::Done, $this->at($yearEnd->president_approved_at), $this->name($yearEnd->president_approved_by)),
-            $yearEnd->accountant_approved_by === null
-                ? new TimelineStep('accountant', __('timeline.approval_by', ['role' => __('roles.accountant')]), TimelineState::Waiting)
-                : new TimelineStep('accountant', __('timeline.approval_by', ['role' => __('roles.accountant')]), TimelineState::Done, $this->at($yearEnd->accountant_approved_at), $this->name($yearEnd->accountant_approved_by)),
         ];
+
+        // Signatures from before 2026-12-28, when a year-end needed the president and an accountant.
+        foreach (['president', 'accountant'] as $role) {
+            if ($yearEnd->getAttribute($role.'_approved_by') !== null) {
+                $steps[] = new TimelineStep($role, __('timeline.approval_by', ['role' => __('roles.'.$role)]), TimelineState::Done, $this->at($yearEnd->getAttribute($role.'_approved_at')), $this->name($yearEnd->getAttribute($role.'_approved_by')));
+            }
+        }
+
+        if ($yearEnd->approved_by !== null) {
+            $steps[] = new TimelineStep('approved', __('timeline.approved'), TimelineState::Done, $this->at($yearEnd->approved_at), $this->name($yearEnd->approved_by), $this->ownNote($yearEnd, 'self_decided'));
+        }
 
         $steps[] = $yearEnd->status === YearEndStatus::Posted
             ? new TimelineStep('posted', __('timeline.posted'), TimelineState::Done, $this->at($yearEnd->posted_at), $this->name($yearEnd->posted_by))
             : $this->waiting('year_end', $yearEnd, 'approve');
 
         return $steps;
+    }
+
+    /**
+     * Says so when the Admin decided something they had entered or approved themselves.
+     */
+    private function ownNote(Model $record, string $flag): ?string
+    {
+        return $record->getAttribute($flag) === true ? (string) __('timeline.'.$flag) : null;
     }
 
     /**

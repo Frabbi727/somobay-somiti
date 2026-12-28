@@ -8,12 +8,12 @@ use App\Domain\Accounting\Models\FiscalYear;
 use App\Domain\Governance\Enums\ResolutionSubject;
 use App\Domain\Governance\Services\RequiredResolutions;
 use App\Domain\Notifications\Services\WorkflowNotifier;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
 use App\Domain\YearEnd\Data\AppropriationRates;
 use App\Domain\YearEnd\Models\YearEnd;
 use App\Domain\YearEnd\Services\YearEndCalculator;
 use App\Domain\YearEnd\Services\YearEndPoster;
-use App\Enums\Role;
 use App\Models\User;
 use App\Support\Money\Bps;
 use Carbon\CarbonImmutable;
@@ -22,8 +22,8 @@ use Illuminate\Support\Facades\Gate;
 use Spatie\Activitylog\Support\CauserResolver;
 
 /**
- * W8 step 6: the president and an accountant each approve (T3). If the books moved since the draft,
- * the approval is refused until it is prepared again. The second approval posts the year-end.
+ * W8 step 6: one approval (T3) posts the year-end. If the books moved since the draft, it is refused
+ * until the year-end is prepared again.
  */
 final class ApproveYearEnd
 {
@@ -39,9 +39,8 @@ final class ApproveYearEnd
     {
         return $this->causer->withCauser($actor, fn (): YearEnd => DB::transaction(function () use ($actor, $yearEnd): YearEnd {
             $locked = YearEnd::query()->whereKey($yearEnd->getKey())->lockForUpdate()->firstOrFail();
-            $presidentStep = $actor->hasAnyOf(Role::President) && $locked->president_approved_by === null;
 
-            if (! $presidentStep && $locked->prepared_by === $actor->id) {
+            if (ApprovalAuthority::needsSecondPerson($actor, $locked->prepared_by)) {
                 throw DomainRuleViolation::because('year_end.errors.preparer_cannot_approve');
             }
 
@@ -61,20 +60,14 @@ final class ApproveYearEnd
                 throw DomainRuleViolation::because('year_end.errors.stale');
             }
 
-            $now = CarbonImmutable::now();
+            $locked->update([
+                'approved_by' => $actor->id,
+                'approved_at' => CarbonImmutable::now(),
+                'self_decided' => ApprovalAuthority::isOwn($actor, $locked->prepared_by),
+            ]);
 
-            if ($actor->hasAnyOf(Role::President) && $locked->president_approved_by === null) {
-                $locked->update(['president_approved_by' => $actor->id, 'president_approved_at' => $now]);
-            } else {
-                $locked->update(['accountant_approved_by' => $actor->id, 'accountant_approved_at' => $now]);
-            }
-
-            if ($locked->isFullyApproved()) {
-                $this->poster->post($actor, $locked, $fiscalYear, $figures);
-                $this->notifier->outcome($locked, 'posted', [$locked->prepared_by, $locked->president_approved_by]);
-            } else {
-                $this->notifier->waiting($locked, event: 'next_approval');
-            }
+            $this->poster->post($actor, $locked, $fiscalYear, $figures);
+            $this->notifier->outcome($locked, 'posted', [$locked->prepared_by, $locked->president_approved_by, $locked->accountant_approved_by]);
 
             return $locked;
         }, attempts: 3));

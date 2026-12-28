@@ -16,10 +16,10 @@ use App\Domain\Accounting\Models\Expense;
 use App\Domain\Accounting\Models\JournalEntry;
 use App\Domain\Integrity\InvariantChecker;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Resources\Expenses\Pages\CreateExpense;
 use App\Filament\Resources\Expenses\Pages\ListExpenses;
-use App\Models\User;
 use App\Support\Money\Money;
 use Carbon\CarbonImmutable;
 use Database\Seeders\ChartOfAccountsSeeder;
@@ -84,11 +84,11 @@ it('records a pending expense with a number, and posts a PV on approval', functi
         ->and($expense->journal_entry_id)->toBeNull()
         ->and(glBalance('5101'))->toBe(0);
 
-    $approved = app(ApproveExpense::class)($this->accountant, $expense);
+    $approved = app(ApproveExpense::class)(admin(), $expense);
     $entry = $approved->journalEntry;
 
     expect($approved->status)->toBe(ExpenseStatus::Approved)
-        ->and($approved->approved_by)->toBe($this->accountant->id)
+        ->and($approved->approved_by)->toBe(admin()->id)
         ->and($entry?->voucher_no)->toStartWith('PV-2026-27-')
         ->and($entry?->entry_date->toDateString())->toBe('2026-08-18')
         ->and(glBalance('5101'))->toBe(-150000) // debit balance
@@ -116,21 +116,23 @@ it('rejects invalid expenses', function (array $overrides, string $key): void {
     'future date' => [['spent_on' => '2026-08-25'], 'expenses.errors.future_date'],
 ]);
 
-it('never lets the maker approve their own expense, nor the super admin or a cashier', function (Role $role): void {
+it('never lets the maker approve their own expense, nor anyone not allowed to', function (Role $role): void {
+    allow(Role::Accountant, Permission::ExpensesApprove);
     $maker = userWithRole(Role::Accountant);
     $expense = app(RecordExpense::class)($maker, expenseData());
     $approver = $role === Role::Accountant ? $maker : userWithRole($role);
 
     app(ApproveExpense::class)($approver, $expense);
-})->with([Role::Accountant, Role::SuperAdmin, Role::Cashier])->throws(AuthorizationException::class);
+})->with([Role::Accountant, Role::President, Role::Cashier])->throws(AuthorizationException::class);
 
-it('needs the president at or above the threshold', function (): void {
+it('needs the Admin at or above the threshold', function (): void {
+    allow(Role::Accountant, Permission::ExpensesApprove);
     config(['somiti.expense_president_threshold_poisha' => 1_000_000]);
     $large = app(RecordExpense::class)($this->cashier, expenseData(['amount' => Money::ofTaka('10000')]));
 
     expect(fn () => app(ApproveExpense::class)($this->accountant, $large))->toThrow(AuthorizationException::class);
 
-    expect(app(ApproveExpense::class)($this->president, $large)->status)->toBe(ExpenseStatus::Approved);
+    expect(app(ApproveExpense::class)(admin(), $large)->status)->toBe(ExpenseStatus::Approved);
 });
 
 it('lets only the president reject a large expense, like approving it', function (): void {
@@ -139,13 +141,13 @@ it('lets only the president reject a large expense, like approving it', function
 
     expect(fn () => app(RejectExpense::class)($this->accountant, $large, 'Not needed now'))->toThrow(AuthorizationException::class);
 
-    expect(app(RejectExpense::class)($this->president, $large, 'Not needed now')->status)->toBe(ExpenseStatus::Rejected);
+    expect(app(RejectExpense::class)(admin(), $large, 'Not needed now')->status)->toBe(ExpenseStatus::Rejected);
 });
 
 it('refuses to pay out more than the paying account holds', function (): void {
     $expense = app(RecordExpense::class)($this->cashier, expenseData(['paid_from' => 'bkash']));
 
-    expect(expenseRule(fn () => app(ApproveExpense::class)($this->accountant, $expense)))->toBe('accounting.errors.insufficient_funds')
+    expect(expenseRule(fn () => app(ApproveExpense::class)(admin(), $expense)))->toBe('accounting.errors.insufficient_funds')
         ->and($expense->fresh()?->status)->toBe(ExpenseStatus::Pending)
         ->and(JournalEntry::query()->where('voucher_type', 'PV')->count())->toBe(0);
 });
@@ -156,13 +158,14 @@ it('rejects with a reason, and lets only the maker cancel', function (): void {
     expect(expenseRule(fn () => app(RejectExpense::class)($this->accountant, $expense, 'no')))->toBe('journal.errors.reason_required');
     expect(fn () => app(CancelExpense::class)($this->accountant, $expense))->toThrow(AuthorizationException::class);
 
-    expect(app(RejectExpense::class)($this->accountant, $expense, 'Bill is not signed')->status)->toBe(ExpenseStatus::Rejected);
+    expect(app(RejectExpense::class)(admin(), $expense, 'Bill is not signed')->status)->toBe(ExpenseStatus::Rejected);
 
     $other = app(RecordExpense::class)($this->cashier, expenseData());
     expect(app(CancelExpense::class)($this->cashier, $other)->status)->toBe(ExpenseStatus::Cancelled);
 });
 
 it('reverses an approved expense through the expense, not the voucher screen', function (): void {
+    allow(Role::Accountant, Permission::ExpensesApprove, Permission::ExpensesReverse, Permission::JournalsReverse);
     $expense = app(ApproveExpense::class)($this->accountant, app(RecordExpense::class)($this->cashier, expenseData()));
     $voucher = JournalEntry::query()->findOrFail($expense->journal_entry_id);
 
@@ -172,7 +175,7 @@ it('reverses an approved expense through the expense, not the voucher screen', f
     expect(expenseRule(fn () => app(ReverseExpense::class)($this->accountant, $expense, 'Shop refunded the money')))->toBe('expenses.errors.reverse_own_approval')
         ->and($this->accountant->can('reverse', $expense))->toBeFalse();
 
-    $reversed = app(ReverseExpense::class)(userWithRole(Role::President), $expense, 'Shop refunded the money');
+    $reversed = app(ReverseExpense::class)(admin(), $expense, 'Shop refunded the money');
 
     expect($reversed->status)->toBe(ExpenseStatus::Reversed)
         ->and($reversed->reversal_journal_entry_id)->not->toBeNull()
@@ -183,7 +186,7 @@ it('reverses an approved expense through the expense, not the voucher screen', f
 });
 
 it('flags an expense whose voucher no longer matches it', function (): void {
-    $expense = app(ApproveExpense::class)($this->accountant, app(RecordExpense::class)($this->cashier, expenseData()));
+    $expense = app(ApproveExpense::class)(admin(), app(RecordExpense::class)($this->cashier, expenseData()));
 
     DB::table('expenses')->where('id', $expense->id)->update(['amount_poisha' => 160000]);
 
@@ -211,7 +214,7 @@ it('records and approves an expense from the Expenses screen', function (): void
     $expense = Expense::query()->sole();
     expect($expense->amount_poisha->poisha)->toBe(240050);
 
-    $this->actingAs($this->accountant);
+    $this->actingAs(admin());
 
     Livewire::test(ListExpenses::class)
         ->assertCanSeeTableRecords([$expense])
@@ -232,6 +235,6 @@ it('shows the approve button only to someone allowed to approve', function (): v
     $this->actingAs($this->cashier);
     Livewire::test(ListExpenses::class)->assertActionHidden(TestAction::make('approve')->table($expense));
 
-    $this->actingAs(User::query()->findOrFail($this->accountant->id));
+    $this->actingAs(admin());
     Livewire::test(ListExpenses::class)->assertActionVisible(TestAction::make('approve')->table($expense));
 });

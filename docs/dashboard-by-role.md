@@ -19,13 +19,15 @@ All counts come from `ApprovalQueue` (`app/Domain/Reporting/ApprovalQueue.php`) 
 | Role | Quick buttons | Waiting for you | What you entered | Needs attention | Money figures |
 |---|---|---|---|---|---|
 | Cashier | Collect payment, Record expense, Defaulters | own payments awaiting approval | ✓ | — | ✓ |
-| Accountant | Collect, Record expense, Generate dues, Defaulters | payments, expenses, transfers, vouchers to post, year-ends, exits to pay, statement lines | ✓ | books self-check | ✓ |
-| President | Collect, Invite, Add member, Record expense, Generate dues, Defaulters, Audit log | payments, expenses (incl. large ones), transfers, vouchers to post, investments, rate plans, year-ends, exits to approve and to pay, registrations at the president's step, statement lines, next meeting | ✓ | books self-check | ✓ |
-| Secretary | Invite, Add member, Defaulters | registrations at the secretary's step, rate plans, next meeting | ✓ (exits, rate plans) | undelivered SMS | — |
+| Accountant | Collect, Record expense, Generate dues, Defaulters | exits to pay, statement lines | ✓ | books self-check | ✓ |
+| President | Collect, Invite, Record expense, Generate dues, Defaulters, Audit log | exits to pay, statement lines, next meeting | ✓ | books self-check | ✓ |
+| Secretary | Invite, Defaulters | next meeting | ✓ (exits, rate plans) | undelivered SMS | — |
 | Auditor | Defaulters, Audit log | (nothing to act on) | — | books self-check, undelivered SMS | ✓ |
-| Super admin | Defaulters, Audit log | (nothing to act on — never approves money) | ✓ (rate plan drafts) | books self-check, undelivered SMS | ✓ |
+| Admin | **Approvals** and everything else | every queue: payments, registrations, expenses, transfers, vouchers, investments and added investments, financial settings, rate plans, year-ends, exits to approve and to pay | ✓ | books self-check, undelivered SMS | ✓ |
 
-(These follow the default permissions; if the president changes them, the dashboard follows automatically.)
+(These follow the default permissions; if the Admin changes them, the dashboard follows automatically.)
+
+**Approvals** (`/admin/approvals`, first in the menu, with a count) lists everything the signed-in person can decide, oldest first, with the approve / reject buttons of each record's own page, a filter per type, the ten latest approvals and rejections, and a link to the audit log. Financial settings are decided on their own page, where old and new values are compared.
 
 ## Member portal dashboard
 

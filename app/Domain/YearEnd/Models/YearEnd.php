@@ -40,6 +40,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $fingerprint
  * @property int|null $resolution_id
  * @property int $prepared_by
+ * @property int|null $approved_by
+ * @property CarbonImmutable|null $approved_at
+ * @property bool $self_decided
  * @property int|null $president_approved_by
  * @property CarbonImmutable|null $president_approved_at
  * @property int|null $accountant_approved_by
@@ -113,11 +116,6 @@ final class YearEnd extends Model
         return $this->belongsTo(JournalEntry::class, 'appropriation_journal_entry_id');
     }
 
-    public function isFullyApproved(): bool
-    {
-        return $this->president_approved_by !== null && $this->accountant_approved_by !== null;
-    }
-
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logAll()->logOnlyDirty()->dontLogEmptyChanges()->useLogName('year_end');
@@ -137,6 +135,8 @@ final class YearEnd extends Model
             'bad_debt_fund_bps' => 'integer',
             'other_funds_bps' => 'integer',
             'total_share_months' => 'integer',
+            'approved_at' => 'immutable_datetime',
+            'self_decided' => 'boolean',
             'president_approved_at' => 'immutable_datetime',
             'accountant_approved_at' => 'immutable_datetime',
             'posted_at' => 'immutable_datetime',

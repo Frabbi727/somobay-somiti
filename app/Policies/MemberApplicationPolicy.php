@@ -29,19 +29,14 @@ final class MemberApplicationPolicy
     /** Invite: create the login for a new member. */
     public function create(User $user): bool
     {
-        return $user->may(Permission::MembersCreate);
+        return $user->may(Permission::MembersInvite);
     }
 
     public function decide(User $user, MemberApplication $application): bool
     {
-        $role = $application->currentRole();
-
         return $application->status === MemberApplicationStatus::Submitted
-            && $role !== null
-            && $user->isStaff()
-            && $user->hasAnyOf($role)
             && $application->user_id !== $user->id
-            && ! $application->hasDecidedThisSubmission($user);
+            && $user->may(Permission::RegistrationsDecide);
     }
 
     public function update(User $user, MemberApplication $application): bool

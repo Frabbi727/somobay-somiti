@@ -11,6 +11,7 @@ use App\Domain\Contributions\Models\AdvanceLedgerEntry;
 use App\Domain\Contributions\Services\AdvanceLedger;
 use App\Domain\Members\Enums\MemberStatus;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Filament\Pages\Collections\AdvanceRefunds;
 use App\Support\Money\Money;
@@ -36,6 +37,7 @@ beforeEach(function (): void {
     $this->member = onboard(2, '2026-07');
     receivePayment($this->member, '3200'); // 200 registration, 3,000 advance
 
+    allow(Role::Accountant, Permission::AdvanceRefund, Permission::AdvanceRefundReverse);
     $this->refund = app(RefundAdvance::class)($this->accountant, $this->member, Money::ofTaka('1000'), PaymentMethod::Cash, 'Member asked');
 });
 
@@ -58,12 +60,12 @@ it('reverses a refund: the cash and the member advance come back, the refund sta
     $cashAfterRefund = glBalance('1101');
     $advanceAfterRefund = glBalance('2111');
 
-    $reversal = app(ReverseAdvanceRefund::class)($this->president, $this->refund, 'Refunded to the wrong member');
+    $reversal = app(ReverseAdvanceRefund::class)(admin(), $this->refund, 'Refunded to the wrong member');
 
     expect($reversal->kind)->toBe(AdvanceEntryKind::Reversal)
         ->and($reversal->reverses_entry_id)->toBe($this->refund->id)
         ->and($reversal->delta_poisha->equals(Money::ofTaka('1000')))->toBeTrue()
-        ->and($reversal->created_by)->toBe($this->president->id)
+        ->and($reversal->created_by)->toBe(admin()->id)
         ->and(app(AdvanceLedger::class)->balance($this->member->id)->equals(Money::ofTaka('3000')))->toBeTrue()
         ->and(glBalance('1101'))->toBe($cashAfterRefund - 100_000) // credit − debit: cash is debited back
         ->and(glBalance('2111'))->toBe($advanceAfterRefund + 100_000)
@@ -81,7 +83,7 @@ it('needs someone other than whoever made the refund, with the permission', func
 });
 
 it('cannot be reversed twice, and only refunds can be reversed', function (): void {
-    app(ReverseAdvanceRefund::class)($this->president, $this->refund, 'Refunded to the wrong member');
+    app(ReverseAdvanceRefund::class)(admin(), $this->refund, 'Refunded to the wrong member');
 
     $surplus = AdvanceLedgerEntry::query()->where('kind', AdvanceEntryKind::PaymentSurplus)->firstOrFail();
 
@@ -97,7 +99,7 @@ it('needs a reason', function (): void {
 it('is refused once the member has exited', function (): void {
     DB::table('members')->where('id', $this->member->id)->update(['status' => MemberStatus::Exited->value]);
 
-    expect(refundReversalRule(fn () => app(ReverseAdvanceRefund::class)($this->president, $this->refund, 'Refunded to the wrong member')))->toBe('payments.errors.refund_reverse_after_exit')
+    expect(refundReversalRule(fn () => app(ReverseAdvanceRefund::class)(admin(), $this->refund, 'Refunded to the wrong member')))->toBe('payments.errors.refund_reverse_after_exit')
         ->and($this->refund->reversal()->exists())->toBeFalse();
 });
 
@@ -108,7 +110,7 @@ it('is reversed from the advance refunds page, and hidden from whoever made the 
         ->assertCanSeeTableRecords([$this->refund])
         ->assertActionHidden(TestAction::make('reverse')->table($this->refund));
 
-    $this->actingAs($this->president);
+    $this->actingAs(admin());
 
     Livewire::test(AdvanceRefunds::class)
         ->callAction(TestAction::make('reverse')->table($this->refund), data: ['reason' => 'Refunded to the wrong member', 'confirm_text' => $this->member->member_no])

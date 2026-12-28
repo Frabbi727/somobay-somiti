@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'super_admin' => 'সুপার এডমিন',
+    'super_admin' => 'অ্যাডমিন',
     'president' => 'সভাপতি',
     'secretary' => 'সম্পাদক',
     'cashier' => 'ক্যাশিয়ার',

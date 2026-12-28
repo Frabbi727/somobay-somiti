@@ -51,7 +51,7 @@ return [
         'waived' => 'Late fee waived',
     ],
     'errors' => [
-        'cancel_own_back_dues' => 'Someone other than the person who added this member must cancel the back-dues.',
+        'cancel_own_back_dues' => 'You added this member, so the Admin or someone else who may do it must cancel the back-dues.',
         'back_dues_paid' => 'Some of these back-dues are already paid, so they cannot be cancelled. Reverse the payment first.',
         'no_back_dues' => 'This member has no open back-dues.',
         'before_go_live' => 'Dues before the go-live month (:go_live) are not generated; :month is covered by the opening balances.',

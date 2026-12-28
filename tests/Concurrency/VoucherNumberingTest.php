@@ -69,10 +69,10 @@ it('gives 50 concurrent postings gap-free unique numbers even when others roll b
 
 it('lets only one of several simultaneous reversals of the same voucher succeed', function (): void {
     $entry = app(PostJournal::class)($this->accountant, simpleEntry('1101', '4111', '100'));
-    $accountantId = $this->accountant->id;
+    $adminId = admin()->id;
 
-    $results = inParallel(8, function () use ($accountantId, $entry): string {
-        $actor = User::query()->findOrFail($accountantId);
+    $results = inParallel(8, function () use ($adminId, $entry): string {
+        $actor = User::query()->findOrFail($adminId);
 
         return app(ReverseJournal::class)($actor, JournalEntry::query()->findOrFail($entry->id), 'Duplicate receipt')->voucher_no;
     });

@@ -18,6 +18,7 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * One proposed set of financial settings; the newest approved one is in force (T-19).
  *
+ * @property bool $self_decided
  * @property int $id
  * @property array<string, mixed> $settings
  * @property string $reason
@@ -62,6 +63,7 @@ final class FinancialSettingsVersion extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
             'settings' => 'array',
             'status' => FinancialSettingsStatus::class,
             'decided_at' => 'immutable_datetime',

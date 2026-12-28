@@ -10,6 +10,7 @@ use App\Domain\Accounting\Data\JournalDraftData;
 use App\Domain\Accounting\Models\JournalDraft;
 use App\Domain\Accounting\Models\JournalEntry;
 use App\Domain\Shared\Exceptions\DomainRuleViolation;
+use App\Enums\Permission;
 use App\Enums\Role;
 use App\Support\Money\Money;
 use Database\Seeders\ChartOfAccountsSeeder;
@@ -48,10 +49,10 @@ it('saves an unbalanced draft and posts it once balanced', function (): void {
 
     expect($draft->totalDebit()->poisha)->toBe(500000)
         ->and($draft->totalCredit()->poisha)->toBe(400000)
-        ->and(fn () => app(PostJournalDraft::class)($this->checker, $draft))->toThrow(DomainRuleViolation::class);
+        ->and(fn () => app(PostJournalDraft::class)(admin(), $draft))->toThrow(DomainRuleViolation::class);
 
     $draft = $save($this->accountant, $draft, draftData([['1111', '5000', null], ['1101', null, '5000']], 'CV'));
-    $entry = app(PostJournalDraft::class)($this->checker, $draft);
+    $entry = app(PostJournalDraft::class)(admin(), $draft);
 
     expect($entry->voucher_no)->toBe('CV-2026-27-000001')
         ->and($entry->source_type)->toBe($draft->getMorphClass())
@@ -61,7 +62,7 @@ it('saves an unbalanced draft and posts it once balanced', function (): void {
 
 it('locks a draft once posted', function (): void {
     $draft = app(SaveJournalDraft::class)($this->accountant, null, draftData([['1111', '10', null], ['1101', null, '10']]));
-    app(PostJournalDraft::class)($this->checker, $draft);
+    app(PostJournalDraft::class)(admin(), $draft);
     $draft->refresh();
 
     expect(fn () => app(PostJournalDraft::class)($this->checker, $draft))->toThrow(DomainRuleViolation::class)
@@ -85,7 +86,7 @@ it('only allows manual voucher types in drafts', function (): void {
 
 it('keeps cashiers and auditors from preparing or posting vouchers', function (Role $role): void {
     app(SaveJournalDraft::class)(userWithRole($role), null, draftData([['1111', '10', null], ['1101', null, '10']]));
-})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Auditor, Role::SuperAdmin]);
+})->throws(AuthorizationException::class)->with([Role::Cashier, Role::Auditor]);
 
 it('ignores empty repeater rows and blank amounts', function (): void {
     $data = JournalDraftData::fromForm([
@@ -103,7 +104,9 @@ it('ignores empty repeater rows and blank amounts', function (): void {
     ]);
 });
 
-it('is posted by someone other than whoever prepared or last edited it', function (): void {
+it('is posted by someone other than whoever prepared or last edited it, unless that is the Admin', function (): void {
+    allow(Role::Accountant, Permission::JournalsPost);
+    allow(Role::President, Permission::JournalsPost);
     $draft = app(SaveJournalDraft::class)($this->accountant, null, draftData([['1111', '10', null], ['1101', null, '10']]));
 
     expect($this->accountant->can('post', $draft))->toBeFalse()

@@ -32,7 +32,7 @@ beforeEach(function (): void {
     app(OpenFiscalYear::class)($this->accountant, 2026);
     app(PostJournal::class)($this->accountant, simpleEntry('1111', '3101', '1000000', '2026-07-01'));
 
-    $this->shop = app(ApproveInvestment::class)($this->president, app(RecordInvestment::class)($this->accountant, investmentData([
+    $this->shop = app(ApproveInvestment::class)(admin(), app(RecordInvestment::class)($this->accountant, investmentData([
         'type' => 'shop',
         'name' => 'Shop no. 12, New Market',
         'institution' => 'New Market',
@@ -49,10 +49,10 @@ afterEach(function (): void {
 
 it('keeps rent and the gain on sale apart: buy ৳10,00,000, rent ৳5,000 a month, sell for ৳15,00,000', function (): void {
     foreach (['2026-08-10', '2026-09-10', '2026-10-10'] as $month) {
-        app(RecordInvestmentIncome::class)($this->accountant, $this->shop, Money::ofTaka('5000'), Money::zero(), CarbonImmutable::parse($month), PaymentMethod::Bank);
+        app(RecordInvestmentIncome::class)(admin(), $this->shop, Money::ofTaka('5000'), Money::zero(), CarbonImmutable::parse($month), PaymentMethod::Bank);
     }
 
-    app(CloseInvestment::class)($this->president, $this->shop, Money::ofTaka('1500000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('20000'));
+    app(CloseInvestment::class)(admin(), $this->shop, Money::ofTaka('1500000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('20000'));
 
     $shop = $this->shop->fresh();
 
@@ -77,7 +77,7 @@ it('keeps rent and the gain on sale apart: buy ৳10,00,000, rent ৳5,000 a mon
 });
 
 it('posts a loss on sale to 5202 when the sale less expenses is below the book value', function (): void {
-    app(CloseInvestment::class)($this->president, $this->shop, Money::ofTaka('950000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('10000'));
+    app(CloseInvestment::class)(admin(), $this->shop, Money::ofTaka('950000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('10000'));
 
     expect($this->shop->fresh()?->sale_gain_poisha?->poisha)->toBe(-6000000)
         ->and(glBalance('5202'))->toBe(-6000000)
@@ -88,7 +88,7 @@ it('posts a loss on sale to 5202 when the sale less expenses is below the book v
 });
 
 it('refuses selling expenses above the sale price', function (): void {
-    expect(investmentRule(fn () => app(CloseInvestment::class)($this->president, $this->shop, Money::ofTaka('1000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('1000.01'))))
+    expect(investmentRule(fn () => app(CloseInvestment::class)(admin(), $this->shop, Money::ofTaka('1000'), CarbonImmutable::parse('2026-11-15'), PaymentMethod::Bank, saleExpenses: Money::ofTaka('1000.01'))))
         ->toBe('investments.errors.sale_expenses')
         ->and($this->shop->fresh()?->status)->toBe(InvestmentStatus::Active);
 });

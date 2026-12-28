@@ -40,7 +40,7 @@ final class YearEndActions
                 $yearEnd = DomainActionRunner::run(fn (User $actor): YearEnd => app(ApproveYearEnd::class)($actor, $record));
 
                 Notification::make()
-                    ->title(__($yearEnd->status === YearEndStatus::Posted ? 'year_end.notifications.posted' : 'year_end.notifications.approved'))
+                    ->title(__('year_end.notifications.posted'))
                     ->success()
                     ->send();
             });

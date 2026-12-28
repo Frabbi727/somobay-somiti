@@ -9,7 +9,6 @@ use App\Domain\Members\Enums\RegistrationDocument;
 use App\Domain\Members\Registration\Actions\DecideRegistration;
 use App\Domain\Members\Registration\Actions\InviteMember;
 use App\Domain\Members\Registration\Actions\RecordApplicationDocuments;
-use App\Domain\Members\Registration\Enums\MemberApplicationStatus;
 use App\Domain\Members\Registration\Enums\RegistrationDecisionType;
 use App\Domain\Members\Registration\Models\MemberApplication;
 use App\Domain\Members\Services\ShareChanger;
@@ -87,8 +86,6 @@ final class RegistrationActions
 
     public static function approve(): Action
     {
-        $final = fn (MemberApplication $record): bool => $record->isLastStep();
-
         $action = Action::make('approve')
             ->label(__('registration.actions.approve'))
             ->tooltip(__('registration.actions.approve'))
@@ -103,9 +100,7 @@ final class RegistrationActions
                 $record->refresh();
 
                 Notification::make()
-                    ->title($result->status === MemberApplicationStatus::Approved
-                        ? __('registration.notifications.approved_final', ['name' => self::name($result), 'member_no' => (string) $result->member()->value('member_no')])
-                        : __('registration.notifications.approved_step', ['role' => $result->currentRole()?->getLabel() ?? '']))
+                    ->title(__('registration.notifications.approved_final', ['name' => self::name($result), 'member_no' => (string) $result->member()->value('member_no')]))
                     ->success()
                     ->send();
             });
@@ -115,28 +110,25 @@ final class RegistrationActions
             heading: fn (MemberApplication $record): string => __('registration.actions.approve_heading', ['name' => self::name($record)]),
             expected: fn (MemberApplication $record): string => $record->mobile,
             submitLabel: fn (MemberApplication $record): string => __('registration.actions.approve_submit', ['mobile' => $record->mobile]),
-            description: fn (MemberApplication $record): ?string => $record->isLastStep() ? (string) __('registration.actions.approve_final_description') : null,
+            description: __('registration.actions.approve_final_description'),
             fields: [
                 TextInput::make('shares')
                     ->label(__('registration.field.shares'))
                     ->integer()
                     ->minValue(1)
                     ->default(fn (MemberApplication $record): ?int => $record->requested_shares)
-                    ->required($final)
-                    ->visible($final)
+                    ->required()
                     ->live(onBlur: true),
                 TextInput::make('effective_from')
                     ->label(__('registration.field.effective_from'))
                     ->type('month')
                     ->regex('/^\d{4}-\d{2}$/')
                     ->default(fn (): string => (string) app(ShareChanger::class)->firstOpenMonth())
-                    ->required($final)
-                    ->visible($final)
+                    ->required()
                     ->live(onBlur: true),
                 TextEntry::make('joining_bill')
                     ->label(__('members.back_dues.heading'))
-                    ->state(fn (Get $get): HtmlString => JoiningBillPreview::html(['shares' => $get('shares'), 'effective_from' => $get('effective_from')]))
-                    ->visible($final),
+                    ->state(fn (Get $get): HtmlString => JoiningBillPreview::html(['shares' => $get('shares'), 'effective_from' => $get('effective_from')])),
             ],
         );
     }

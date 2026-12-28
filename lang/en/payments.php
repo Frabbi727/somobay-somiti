@@ -151,7 +151,7 @@ return [
     ],
     'errors' => [
         'duplicate_reason_required' => 'A payment of this amount for this member on this date is already recorded. If this is really a second payment, write why in "Reason for a second payment".',
-        'reverse_own_approval' => 'You approved this payment, so someone else must reverse it. Ask another committee member who is allowed to reverse it.',
+        'reverse_own_approval' => 'You approved this payment, so the Admin or someone else who may reverse it must do it.',
         'reverse_after_exit' => 'This member has exited and their settlement already used this payment, so it cannot be reversed. Nothing was changed.',
         'member_submission' => 'Members can report only bKash or Nagad payments.',
         'member_unavailable' => 'This member cannot receive payments (they may have exited). Check the member’s status.',
@@ -164,10 +164,10 @@ return [
         'reason_required' => 'Give a reason of at least 5 characters.',
         'not_reversible' => 'Only an approved payment can be reversed. Refresh the page to see its current status.',
         'advance_negative' => 'This would make the member’s advance negative, so nothing was changed. Ask the accountant to check the member’s advance history.',
-        'refund_needs_president' => 'Refunds of :threshold or more must be made by the president.',
+        'refund_needs_president' => 'Refunds of :threshold or more must be made by the Admin.',
         'refund_exceeds_advance' => 'The member\'s advance is only :balance.',
         'refund_not_reversible' => 'This refund has already been reversed. Refresh the page to see its current status.',
-        'reverse_own_refund' => 'You made this refund, so someone else must reverse it. Ask another committee member who is allowed to reverse it.',
+        'reverse_own_refund' => 'You made this refund, so the Admin or someone else who may reverse it must do it.',
         'refund_reverse_after_exit' => 'This member has exited and their settlement already closed their advance, so this refund cannot be reversed. Nothing was changed.',
     ],
 ];

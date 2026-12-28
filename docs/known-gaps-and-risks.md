@@ -1,5 +1,7 @@
 # Known gaps and risks
 
+> **2026-12-28:** two-person approval was replaced by one approval by the Admin (`approval-workflows.md`). Fixes below that mention a second person now apply only to people other than the Admin.
+
 What the audit of October 2026 found, what was fixed on branch `ux-roles-approvals`, and what still needs a decision. Items marked **Decision** need the committee or business owner before any code changes.
 
 ## Fixed in this round
@@ -47,12 +49,12 @@ It also lists any dividend lines already posted to members after they exited. **
 
 | # | Gap | Risk | Suggested next step |
 |---|---|---|---|
-| 1 | Single-person actions: advance refund below the limit, late-fee waiver, dividend settlement, exit payout, investment income/write-down/close, recording a resolution's outcome, closing a fiscal year | one person can move or forgive money | **Decision:** which need a second person |
+| 1 | **Accepted 2026-12-28:** the Admin alone can enter, approve and reverse money | one person can move or forgive money | Marked in History ("same Admin") and in the audit log; the auditor should review these regularly |
 | 2 | No reversal flow for exit approvals, year-end postings, dividend settlements | a mistake needs a manual workaround | design reversal actions one by one |
 | 5 | Retroactive rate corrections (BR-7 adjustment dues) not built | none now (refused) | **Decision:** whether needed |
 | 6 | Pro-rata dividend for the exit year | none now (decided: no dividend) | revisit only if bylaws require |
 | 7 | Refundable share capital (3101) not in the exit settlement (BR-22) | depends on bylaws | **Decision** |
-| 10 | Registration chain stuck if nobody active holds a step's role | applications wait forever | now visible ("nobody can approve"); reminder goes to nobody — president must fix roles |
+| 10 | All approvals stop while no Admin account is active | requests wait | Keep two Admin accounts, or tick an approval permission for another role before an absence |
 | 11 | Cash book page uses the collections area and member statement uses cash reports, unlike `Area.php` | who sees two reports differs from the permissions page wording | **Decision:** move them or update the wording |
 | 13 | Dashboard "collected this month" counts by receipt date; reports count by voucher date or due month | figures differ when payments are reversed later | explained on the tile and in `financial-calculation-rules.md` |
 | 14 | Exited/inactive member reactivated: no dues for the months inactive | missing dues | **Decision:** policy for reactivation |

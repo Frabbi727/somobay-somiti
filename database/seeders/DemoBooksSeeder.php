@@ -101,11 +101,11 @@ final class DemoBooksSeeder extends Seeder
         }
 
         // Investments go through the register (Phase 10), which keeps 1301 tied to it.
-        $president = User::query()->firstOrCreate(
-            ['email' => 'president@somiti.test'],
-            ['name' => 'Demo President', 'password' => 'password'],
+        $admin = User::query()->firstOrCreate(
+            ['email' => 'admin@somiti.test'],
+            ['name' => 'Demo Admin', 'password' => 'password'],
         );
-        $president->assignRole(Role::President->value);
+        $admin->assignRole(Role::SuperAdmin->value);
 
         $fixedDeposit = app(RecordInvestment::class)($accountant, InvestmentData::fromForm([
             'type' => InvestmentType::FixedDeposit,
@@ -119,16 +119,16 @@ final class DemoBooksSeeder extends Seeder
             'expected_rate' => '8.25',
             'idempotency_key' => '00000000-0000-4000-8000-000000000301',
         ]));
-        app(ApproveInvestment::class)($president, $fixedDeposit);
+        app(ApproveInvestment::class)($admin, $fixedDeposit);
 
-        app(RecordInvestmentIncome::class)($accountant, $fixedDeposit, Money::ofTaka('62.40'), Money::zero(), CarbonImmutable::parse('2026-09-30'), PaymentMethod::Bank, 'FDR profit');
+        app(RecordInvestmentIncome::class)($admin, $fixedDeposit, Money::ofTaka('62.40'), Money::zero(), CarbonImmutable::parse('2026-09-30'), PaymentMethod::Bank, 'FDR profit');
 
         $mistake = $post($accountant, new JournalEntryData(VoucherType::Payment, CarbonImmutable::parse('2026-09-26'), 'Rent paid twice by mistake', [
             JournalLineData::debit($this->account('5103'), Money::ofTaka('800')),
             JournalLineData::credit($this->account('1101'), Money::ofTaka('800')),
         ]));
 
-        app(ReverseJournal::class)($accountant, $mistake, 'Duplicate rent payment', CarbonImmutable::parse('2026-09-27'));
+        app(ReverseJournal::class)($admin, $mistake, 'Duplicate rent payment', CarbonImmutable::parse('2026-09-27'));
     }
 
     private function account(string $code): Account

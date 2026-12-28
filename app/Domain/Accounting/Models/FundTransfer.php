@@ -20,6 +20,8 @@ use Spatie\Activitylog\Support\LogOptions;
 /**
  * Money moved between the somiti's own cash, bank and wallets (a bank deposit, a cash-out).
  *
+ * @property bool $self_decided
+ * @property bool $self_reversed
  * @property int $id
  * @property string $transfer_no
  * @property PaymentMethod $from_method
@@ -93,6 +95,8 @@ final class FundTransfer extends Model
     protected function casts(): array
     {
         return [
+            'self_decided' => 'boolean',
+            'self_reversed' => 'boolean',
             'from_method' => PaymentMethod::class,
             'to_method' => PaymentMethod::class,
             'amount_poisha' => MoneyCast::class,

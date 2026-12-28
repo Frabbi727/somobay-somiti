@@ -6,6 +6,7 @@ namespace App\Policies;
 
 use App\Domain\Contributions\Enums\AdvanceEntryKind;
 use App\Domain\Contributions\Models\AdvanceLedgerEntry;
+use App\Domain\Settings\Services\ApprovalAuthority;
 use App\Enums\Permission;
 use App\Models\User;
 use App\Policies\Concerns\ReadOnlyForStaff;
@@ -20,7 +21,6 @@ final class AdvanceLedgerEntryPolicy
     public function reverseRefund(User $user, AdvanceLedgerEntry $entry): bool
     {
         return $entry->kind === AdvanceEntryKind::Refund
-            && $entry->created_by !== $user->id
-            && $user->may(Permission::AdvanceRefundReverse);
+            && ApprovalAuthority::allows($user, Permission::AdvanceRefundReverse, $entry->created_by);
     }
 }

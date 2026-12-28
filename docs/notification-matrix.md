@@ -17,28 +17,28 @@ How it works (`app/Domain/Notifications/Services`):
 | Payment approved | whoever recorded it | approved and recorded in the books |
 | Payment rejected | whoever recorded it | reason; nothing recorded; correct and re-enter if needed |
 | Payment reversed | whoever recorded it and whoever approved it | reason; books and dues are back as before |
-| Expense / fund transfer recorded | people who can approve it (president only above the expense limit) | number, amount, payee/route → check and decide |
+| Expense / fund transfer recorded | people who can approve it (by default the Admin) | number, amount, payee/route → check and decide |
 | Expense / transfer approved, rejected | whoever recorded it | outcome (+ reason) |
 | Expense / transfer reversed | recorder and approver | reason |
 | Investment recorded | people who can approve it | number, amount, institution |
 | Investment approved / rejected | recorder | outcome |
 | Added investment (top-up) recorded | people who can approve it | number, amount, investment name |
 | Added investment approved / rejected | recorder | outcome (+ reason) |
-| Rate plan submitted | president and secretary (not the drafter) | code, share unit, start month → check the impact preview |
+| Rate plan submitted | people who can approve it (by default the Admin) | code, share unit, start month → check the impact preview |
 | Rate plan fully approved / sent back | drafter | approved from month X / read the comment and resubmit |
 | Year-end prepared | people who can approve it | net profit → review and approve |
 | Year-end: one approval done | whoever can give the remaining approval | your approval posts it |
 | Year-end posted | preparer and president | dividends can now be paid |
 | Exit requested | people who can approve it | member wants to leave → check the settlement |
 | Exit approved | requester; and people who can pay it | settlement amount waits to be paid |
-| Manual voucher drafted | people who can post it (not the author) | someone else must check and post it |
+| Manual voucher drafted | people who can post it (not the author) | check it, then post it |
 | Voucher posted | author and last editor | posted |
 | Registration submitted / moved to the next step | everyone holding the role of the current step | name, mobile → review, approve, send back or reject |
-| A staff account created or its roles changed | president and super admins (not the person who did it) | who changed whose roles |
-| Role permissions changed | president and super admins (not the person who did it) | how many permissions changed |
+| A staff account created or its roles changed | president and Admins (not the person who did it) | who changed whose roles |
+| Role permissions changed | president and Admins (not the person who did it) | how many permissions changed |
 | Items waiting more than N days (daily 09:00) | each person they wait for | how many, how long → open the dashboard (at most once a day) |
-| Books self-check found problems (daily 02:00) | super admins and accountants (bell, email, SMS) | number of problems → open the report |
-| Backup failed / unhealthy | super admins | backup problem |
+| Books self-check found problems (daily 02:00) | Admins and accountants (bell, email, SMS) | number of problems → open the report |
+| Backup failed / unhealthy | Admins | backup problem |
 | Dues generation finished / failed (run from the screen) | whoever started it | result |
 
 The reminder delay is `SOMITI_APPROVAL_REMINDER_DAYS` (default 3; 0 turns reminders off).
